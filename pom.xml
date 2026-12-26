@@ -60,7 +60,7 @@
         <lombok.version>1.18.48</lombok.version>
 
         <!-- Only for the build-time enhancement of the native sample; the version managed by Spring Boot. -->
-        <hibernate.version>7.4.5.Final</hibernate.version>
+        <hibernate.version>7.4.18.Final</hibernate.version>
         <maven-compiler-plugin.version>3.14.1</maven-compiler-plugin.version>
         <maven-surefire-plugin.version>3.5.4</maven-surefire-plugin.version>
         <maven-jar-plugin.version>3.4.2</maven-jar-plugin.version>
