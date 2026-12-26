@@ -1,0 +1,25 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      description: Enigma, Spring Boot or Quarkus, Java, database
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Entity, DTO and request
+      description: The smallest example that shows the problem
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual result
+      description: Include the SQL or the stack trace if you have it
+    validations:
+      required: true

@@ -1,5 +1,13 @@
-# Project exclude paths
-/target/
-/.idea/
-.idea/
+# Build output
+target/
+.flattened-pom.xml
 
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+
+.DS_Store

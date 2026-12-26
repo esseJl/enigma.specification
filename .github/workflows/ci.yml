@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  jvm:
+    name: Java ${{ matrix.java }}, Spring Boot ${{ matrix.spring-boot }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { java: 21, spring-boot: 4.1.1 }
+          - { java: 25, spring-boot: 4.2.1 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+      - run: ./build.sh -Dspring-boot.version=${{ matrix.spring-boot }}
+
+  java-17:
+    name: Java 17 runtime
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+      - run: mvn -B -ntp verify
+
+  postgresql:
+    name: PostgreSQL
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: enigma
+          POSTGRES_USER: enigma
+          POSTGRES_PASSWORD: enigma
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      ENIGMA_TEST_DB_URL: jdbc:postgresql://localhost:5432/enigma
+      ENIGMA_TEST_DB_USER: enigma
+      ENIGMA_TEST_DB_PASSWORD: enigma
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - run: mvn -B -ntp verify -pl enigma-spring-data-jpa -am -Dtest=QuerySemanticsIT -Dsurefire.failIfNoSpecifiedTests=false
+
+  native:
+    name: Native executables
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: graalvm/setup-graalvm@v1
+        with:
+          distribution: graalvm-community
+          java-version: 25
+          cache: maven
+          github-token: ${{ github.token }}
+      - run: ./build.sh -DskipTests
+      - name: Build the Spring application
+        run: mvn -B -ntp package -Pnative -DskipTests -pl integration-tests/spring
+      - name: Test the Spring application
+        run: |
+          integration-tests/spring/target/enigma-spring-sample &
+          timeout 30 sh -c 'until curl -s -o /dev/null localhost:8080; do sleep 0.2; done'
+          mvn -B -ntp surefire:test -pl integration-tests/spring -Dtest=NativeExecutableTest -Denigma.url=http://localhost:8080
+      - name: Build and test the Quarkus application
+        run: mvn -B -ntp verify -Dnative -f enigma-quarkus/pom.xml -pl integration-tests

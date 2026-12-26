@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>ir.sinqro.enigma</groupId>
+        <artifactId>enigma-quarkus-parent</artifactId>
+        <version>3.0.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>enigma-engine-jpa4</artifactId>
+    <name>Enigma Engine for Jakarta Persistence 4</name>
+    <description>The sources of enigma-engine compiled against Jakarta Persistence 4, whose criteria API is source compatible but
+        not binary compatible with version 3.2.</description>
+
+    <properties>
+        <enigma.module-name>ir.sinqro.enigma.engine</enigma.module-name>
+        <enigma.engine.sources>${project.basedir}/../../enigma-engine/src/main/java</enigma.engine.sources>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>ir.sinqro.enigma</groupId>
+            <artifactId>enigma-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>jakarta.persistence</groupId>
+            <artifactId>jakarta.persistence-api</artifactId>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <sourceDirectory>${enigma.engine.sources}</sourceDirectory>
+    </build>
+</project>

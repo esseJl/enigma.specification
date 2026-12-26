@@ -1,0 +1,286 @@
+package ir.sinqro.enigma.contract;
+
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * What both integrations must do. A sample application answers {@code POST /<resource>} with the
+ * result of the query in the body; a {@code QueryRuleException} becomes status 400.
+ */
+public abstract class EnigmaContract {
+
+    private static final HttpClient HTTP = HttpClient.newBuilder()
+            .version(HttpClient.Version.HTTP_1_1).build();
+    private static final JsonMapper JSON = JsonMapper.shared();
+
+    /** For example {@code http://localhost:8080}. */
+    protected abstract String baseUrl();
+
+    // ------------------------------------------------------------------ mapping
+
+    @Test
+    void mapsColumnsNestedObjectsCollectionsAndIgnoredFields() {
+        JsonNode book = single(post("books", filter("id", "EQ", 1)));
+        assertThat(book.get("title").asString()).isEqualTo("Snow");
+        assertThat(book.get("amount").decimalValue()).isEqualByComparingTo("30");
+        assertThat(book.get("published").asString()).isEqualTo("2001-01-01");
+        assertThat(book.get("available").asBoolean()).isTrue();
+        assertThat(book.at("/publisher/name").asString()).isEqualTo("Nashr");
+        assertThat(texts(book.get("categories"), "name")).containsExactly("Crime", "Fiction", "Nordic");
+        assertThat(book.get("formats").valueStream().map(JsonNode::asString)).containsExactlyInAnyOrder("PAPER", "EBOOK");
+        assertThat(book.get("recommendation").asString()).isEqualTo("ask a librarian");
+    }
+
+    @Test
+    void missingAssociationsAreNullAndMissingElementsAreEmpty() {
+        JsonNode book = single(post("books", filter("id", "EQ", 5)));
+        assertThat(book.get("publisher").isNull()).isTrue();
+        assertThat(book.get("categories").isEmpty()).isTrue();
+        assertThat(book.get("formats").isEmpty()).isTrue();
+    }
+
+    @Test
+    void loadsRecursiveDtosWithoutDisabledElements() {
+        JsonNode fiction = single(post("categories", filter("name", "EQ", "Fiction")));
+        assertThat(fiction.get("parentId").isNull()).isTrue();
+        assertThat(texts(fiction.get("children"), "name")).containsExactly("Crime");
+        assertThat(fiction.at("/children/0/parentId").asLong()).isEqualTo(1);
+        assertThat(fiction.at("/children/0/children/0/name").asString()).isEqualTo("Nordic");
+        assertThat(fiction.at("/children/0/children/0/children").isEmpty()).isTrue();
+    }
+
+    // ------------------------------------------------------------------ @IgnoreMapping and permissions
+
+    @Test
+    void ignoredDisabledAndUnknownFieldsCannotBeQueried() {
+        assertThat(error("books", request(filter("recommendation", "EQ", "x"), "")))
+                .contains("recommendation", "computed by the application");
+        assertThat(error("books", request(null, "{\"field\":\"recommendation\",\"direction\":\"ASC\"}")))
+                .contains("recommendation");
+        assertThat(error("titles", request(filter("published", "EQ", "2001-01-01"), ""))).contains("not indexed");
+        assertThat(error("books", request(filter("publisher.contract", "EQ", "x"), ""))).contains("confidential");
+        assertThat(error("books", request(filter("price.currency", "EQ", "EUR"), ""))).contains("price.currency");
+    }
+
+    // ------------------------------------------------------------------ operators
+
+    @Test
+    void comparisonOperators() {
+        assertThat(ids(filter("title", "EQ", "Same"))).containsExactly(2, 3);
+        assertThat(ids(filter("title", "NEQ", "Same"))).containsExactly(1, 4, 5);
+        assertThat(ids(filter("amount", "GT", 20))).containsExactly(1, 4);
+        assertThat(ids(filter("amount", "GTE", "20.00"))).containsExactly(1, 2, 4);
+        assertThat(ids(filter("amount", "LT", 10))).containsExactly(5);
+        assertThat(ids(filter("published", "LTE", "2002/01/01"))).containsExactly(1, 2, 3);
+        assertThat(ids(filter("available", "EQ", "yes"))).containsExactly(1, 2, 4);
+        assertThat(ids(predicate("published", "BETWEEN", "{\"type\":\"RANGE\",\"lower\":\"2002-01-01\",\"upper\":\"2010-12-31\"}")))
+                .containsExactly(2, 3, 4);
+        assertThat(ids(predicate("amount", "BETWEEN", "{\"type\":\"RANGE\",\"lower\":30}"))).containsExactly(1, 4);
+        assertThat(ids(predicate("id", "IN", "{\"type\":\"MULTI\",\"values\":[1,\"3\"]}"))).containsExactly(1, 3);
+        assertThat(ids(predicate("id", "not-in", "{\"type\":\"MULTI\",\"values\":[1,3]}"))).containsExactly(2, 4, 5);
+        assertThat(ids(predicate("publisher.name", "IS_NULL", null))).containsExactly(3, 5);
+        assertThat(ids(predicate("publisher.name", "IS_NOT_NULL", null))).containsExactly(1, 2, 4);
+    }
+
+    @Test
+    void textOperators() {
+        assertThat(ids(filter("title", "LIKE", "s%"))).containsExactly(1, 2, 3);
+        assertThat(ids(filter("title", "NOT_LIKE", "S___"))).containsExactly(4, 5);
+        assertThat(ids(filter("title", "CONTAINS", "ANT"))).containsExactly(4);
+        assertThat(ids(filter("title", "CONTAINS", "0%"))).containsExactly(5);
+        assertThat(ids(filter("title", "NOT_CONTAINS", "a"))).containsExactly(1, 5);
+        assertThat(ids(filter("title", "STARTS_WITH", "qu"))).containsExactly(4);
+        assertThat(ids(filter("title", "ENDS_WITH", "f_"))).containsExactly(5);
+    }
+
+    @Test
+    void groupsOfFilters() {
+        String same = filter("title", "EQ", "Same");
+        String cheap = filter("amount", "LT", 15);
+        assertThat(ids(group("AND", same, cheap))).containsExactly(3);
+        assertThat(ids(group("OR", same, cheap))).containsExactly(2, 3, 5);
+        assertThat(ids(group("NOT", group("OR", same, cheap)))).containsExactly(1, 4);
+    }
+
+    @Test
+    void invalidRequestsAreRejected() {
+        assertThat(error("books", request(filter("published", "EQ", "2023-02-30"), ""))).contains("published");
+        assertThat(error("books", request(filter("id", "EQ", "abc"), ""))).contains("id");
+        assertThat(error("books", request(filter("id", "CONTAINS", "1"), ""))).contains("String");
+        String deep = filter("id", "EQ", 1);
+        for (int i = 0; i < 40; i++) {
+            deep = group("NOT", deep);
+        }
+        assertThat(error("books", request(deep, ""))).contains("depth");
+    }
+
+    // ------------------------------------------------------------------ collections
+
+    @Test
+    void filtersThroughCollectionsReturnEveryEntityOnce() {
+        String any = predicate("categories.name", "IN", "{\"type\":\"MULTI\",\"values\":[\"Fiction\",\"Crime\",\"Science\"]}");
+        assertThat(ids(any)).containsExactly(1, 2, 3, 4);
+        assertThat(ids(filter("formats", "EQ", "paper"))).containsExactly(1, 2);
+
+        JsonNode titles = post("titles", request(filter("categoryNames", "EQ", "Crime"),
+                "{\"field\":\"title\",\"direction\":\"ASC\"}"));
+        assertThat(texts(titles.get("result"), "title")).containsExactly("Same", "Same", "Snow");
+        assertThat(titles.get("count").asInt()).isEqualTo(3);
+    }
+
+    @Test
+    void sortsThroughCollections() {
+        JsonNode page = post("books", request(predicate("categories", "IS_NOT_NULL", null),
+                "{\"field\":\"categories.name\",\"direction\":\"DESC\"},{\"field\":\"amount\",\"direction\":\"ASC\"}"));
+        // greatest category name: Science, Nordic, Fiction, Fiction
+        assertThat(ids(page)).containsExactly(4, 1, 3, 2);
+    }
+
+    @Test
+    void supportsCompositeIds() {
+        JsonNode page = post("copies", request(predicate("labels.name", "IN",
+                "{\"type\":\"MULTI\",\"values\":[\"Fiction\",\"Crime\",\"Science\"]}"),
+                "{\"field\":\"labels.name\",\"direction\":\"DESC\"}"));
+        assertThat(page.get("result").valueStream().map(n -> n.get("slot").asInt())).containsExactly(2, 1);
+        assertThat(page.get("count").asInt()).isEqualTo(2);
+    }
+
+    // ------------------------------------------------------------------ pages
+
+    @Test
+    void pagesAreCompleteAndCounted() {
+        List<Integer> all = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            JsonNode page = post("books", "{\"page\":{\"page\":" + i + ",\"size\":2}}");
+            assertThat(page.get("count").asInt()).isEqualTo(5);
+            assertThat(page.get("totalPages").asInt()).isEqualTo(3);
+            all.addAll(ids(page));
+        }
+        assertThat(all).containsExactly(1, 2, 3, 4, 5);
+    }
+
+    @Test
+    void offersTheMapShapedResponse() {
+        JsonNode page = post("pageable", "{\"page\":{\"page\":1,\"size\":2}}");
+        assertThat(page.get("currentPage").asInt()).isEqualTo(1);
+        assertThat(page.get("count").asInt()).isEqualTo(5);
+        assertThat(page.get("result").size()).isEqualTo(2);
+    }
+
+    @Test
+    void queriesEntitiesDirectly() {
+        JsonNode page = post("entities", request(filter("categories.name", "EQ", "Crime"),
+                "{\"field\":\"price.amount\",\"direction\":\"ASC\"}"));
+        assertThat(page.get("result").valueStream().map(JsonNode::asInt)).containsExactly(3, 2, 1);
+    }
+
+    // ------------------------------------------------------------------ grouping and internal filter
+
+    @Test
+    void groupsByHierarchy() {
+        JsonNode page = post("grouped", request(null, "{\"field\":\"title\",\"direction\":\"ASC\"}"));
+        // Fiction > Crime (2, 3 end there), Fiction > Crime > Nordic (1), Science > Physics (4), ungrouped (5)
+        assertThat(ids(page)).containsExactly(2, 3, 1, 4, 5);
+        assertThat(texts(page.at("/result/2/path"), "label")).containsExactly("Fiction", "Crime", "Nordic");
+        assertThat(page.at("/result/4/path").isEmpty()).isTrue();
+    }
+
+    @Test
+    void theInternalFilterAppliesToEveryRequest() {
+        assertThat(ids(post("available", "{}"))).containsExactly(1, 2, 4);
+        assertThat(ids(post("available", request(filter("title", "EQ", "Same"), "")))).containsExactly(2);
+    }
+
+    // ------------------------------------------------------------------ concurrency
+
+    @Test
+    void answersConcurrentRequestsIndependently() {
+        List<CompletableFuture<List<Integer>>> pending = new ArrayList<>();
+        for (int i = 0; i < 200; i++) {
+            int id = i % 5 + 1;
+            pending.add(HTTP.sendAsync(httpRequest("books", request(filter("id", "EQ", id), "")),
+                    HttpResponse.BodyHandlers.ofString()).thenApply(r -> ids(JSON.readTree(r.body()))));
+        }
+        for (int i = 0; i < pending.size(); i++) {
+            assertThat(pending.get(i).join()).isEqualTo(Collections.singletonList(i % 5 + 1));
+        }
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private static String filter(String field, String operator, Object value) {
+        return predicate(field, operator, "{\"type\":\"SINGLE\",\"value\":" + JSON.writeValueAsString(value) + "}");
+    }
+
+    private static String predicate(String field, String operator, String value) {
+        return "{\"type\":\"PREDICATE\",\"field\":\"" + field + "\",\"operator\":\"" + operator + "\""
+                + (value == null ? "" : ",\"value\":" + value) + "}";
+    }
+
+    private static String group(String operator, String... children) {
+        return "{\"type\":\"GROUP\",\"operator\":\"" + operator + "\",\"children\":[" + String.join(",", children) + "]}";
+    }
+
+    private static String request(String filter, String sorts) {
+        return "{\"filter\":" + filter + ",\"sort\":[" + sorts + "]}";
+    }
+
+    private List<Integer> ids(String filter) {
+        return ids(post("books", filter));
+    }
+
+    private static List<Integer> ids(JsonNode page) {
+        return page.get("result").valueStream().map(n -> n.get("id").asInt()).toList();
+    }
+
+    private static List<String> texts(JsonNode array, String field) {
+        return array.valueStream().map(n -> n.get(field).asString()).toList();
+    }
+
+    private static JsonNode single(JsonNode page) {
+        assertThat(page.get("result").size()).isEqualTo(1);
+        return page.at("/result/0");
+    }
+
+    /** @param body a request, or just its filter */
+    private JsonNode post(String resource, String body) {
+        HttpResponse<String> response = send(resource, body.startsWith("{\"type\"") ? request(body, "") : body);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        return JSON.readTree(response.body());
+    }
+
+    private String error(String resource, String body) {
+        HttpResponse<String> response = send(resource, body);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(400);
+        return response.body();
+    }
+
+    private HttpResponse<String> send(String resource, String body) {
+        try {
+            return HTTP.send(httpRequest(resource, body), HttpResponse.BodyHandlers.ofString());
+        } catch (IOException e) {
+            throw new AssertionError(e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(e);
+        }
+    }
+
+    private HttpRequest httpRequest(String resource, String body) {
+        return HttpRequest.newBuilder(URI.create(baseUrl() + "/" + resource))
+                .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build();
+    }
+}

@@ -1,0 +1,18 @@
+name: "Enigma"
+artifact: ${project.groupId}:${project.artifactId}:${project.version}
+description: "Dynamic filtering, sorting and compile-time DTO projection for Hibernate ORM"
+metadata:
+  short-name: "enigma"
+  keywords:
+    - "enigma"
+    - "jpa"
+    - "criteria"
+    - "filter"
+    - "projection"
+    - "pagination"
+  guide: "https://github.com/esseJl/enigma.specification/blob/master/docs/quarkus.md"
+  categories:
+    - "data"
+  status: "preview"
+  config:
+    - "enigma."
