@@ -56,7 +56,7 @@
         <project.build.outputTimestamp>2026-12-26T00:00:00Z</project.build.outputTimestamp>
 
         <!-- Supported baseline; CI also runs the build with the newest Spring Boot line. -->
-        <spring-boot.version>4.1.1</spring-boot.version>
+        <spring-boot.version>4.2.1</spring-boot.version>
         <lombok.version>1.18.48</lombok.version>
 
         <!-- Only for the build-time enhancement of the native sample; the version managed by Spring Boot. -->
