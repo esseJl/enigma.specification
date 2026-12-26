@@ -87,5 +87,5 @@ runs the same HTTP tests on the JVM and against the executable:
 mvn install                                          # in the root directory
 cd enigma-quarkus
 mvn install
-mvn verify -Dnative -pl integration-tests            # GRAALVM_HOME = a GraalVM that your Quarkus supports
+mvn verify -Dnative -pl integration-tests            # GRAALVM_HOME = Mandrel 25.0.4 or later
 ```

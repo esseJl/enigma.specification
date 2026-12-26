@@ -69,10 +69,10 @@ jobs:
           cache: maven
       - run: mvn -B -ntp verify -pl enigma-spring-data-jpa -am -Dtest=QuerySemanticsIT -Dsurefire.failIfNoSpecifiedTests=false
 
-  native:
-    name: Native executables
+  native-spring:
+    name: Native executable, Spring
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: graalvm/setup-graalvm@v1
@@ -81,13 +81,30 @@ jobs:
           java-version: 25
           cache: maven
           github-token: ${{ github.token }}
-      - run: ./build.sh -DskipTests
-      - name: Build the Spring application
+      - run: mvn -B -ntp install -DskipTests
+      - name: Build the application
         run: mvn -B -ntp package -Pnative -DskipTests -pl integration-tests/spring
-      - name: Test the Spring application
+      - name: Test the application
         run: |
           integration-tests/spring/target/enigma-spring-sample &
           timeout 30 sh -c 'until curl -s -o /dev/null localhost:8080; do sleep 0.2; done'
           mvn -B -ntp surefire:test -pl integration-tests/spring -Dtest=NativeExecutableTest -Denigma.url=http://localhost:8080
-      - name: Build and test the Quarkus application
+
+  native-quarkus:
+    name: Native executable, Quarkus
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      # Quarkus rejects releases that are older than the one it supports, and GraalVM Community Edition
+      # lags behind. Mandrel is the distribution made for Quarkus.
+      - uses: graalvm/setup-graalvm@v1
+        with:
+          distribution: mandrel
+          version: mandrel-25.0.5.0-Final
+          java-version: 25
+          cache: maven
+          github-token: ${{ github.token }}
+      - run: ./build.sh -DskipTests
+      - name: Build and test the application
         run: mvn -B -ntp verify -Dnative -f enigma-quarkus/pom.xml -pl integration-tests
