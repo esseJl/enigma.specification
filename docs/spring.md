@@ -1,4 +1,4 @@
-# Spring Data JPA
+# Spring Boot
 
 Requires Spring Boot 4.1 or later and Java 17 or later.
 
@@ -11,7 +11,7 @@ Requires Spring Boot 4.1 or later and Java 17 or later.
 
 <dependency>
     <groupId>ir.sinqro.enigma</groupId>
-    <artifactId>enigma-spring-data-jpa</artifactId>
+    <artifactId>enigma-spring-boot-starter</artifactId>
     <version>${enigma.version}</version>
 </dependency>
 
@@ -34,7 +34,7 @@ Requires Spring Boot 4.1 or later and Java 17 or later.
 Gradle:
 
 ```kotlin
-implementation("ir.sinqro.enigma:enigma-spring-data-jpa:3.0.0")
+implementation("ir.sinqro.enigma:enigma-spring-boot-starter:3.0.0")
 annotationProcessor("ir.sinqro.enigma:enigma-processor:3.0.0")
 ```
 
@@ -63,12 +63,36 @@ public class BookQueryService extends QueryService<Book, Long, BookDto> {
 
 Queries run in a read-only transaction, or in the one that is already active.
 
+## A query lifecycle
+
+Inject the auto-configured `QueryLifecycleExecutor` to run a [query lifecycle](lifecycle.md):
+
+```java
+@RestController
+class SalesController {
+    private final QueryLifecycleExecutor executor;
+    private final PublisherSalesQuery publisherSales;   // a bean that implements PageQueryLifecycle<PublisherSales>
+
+    SalesController(QueryLifecycleExecutor executor, PublisherSalesQuery publisherSales) {
+        this.executor = executor;
+        this.publisherSales = publisherSales;
+    }
+
+    @PostMapping("/sales/search")
+    PageResponse<PublisherSales> search(@RequestBody QueryRequest request) {
+        return executor.execute(request, publisherSales);
+    }
+}
+```
+
+An execution runs in a read-only transaction, or in the one that is already active.
+
 ## Customizing
 
 Settings are listed in [Usage](usage.md#limits). The auto-configuration backs off for beans you define:
 
 - `ResponseUtils`: the shape of `queryPageable`.
-- `QuerySettings`, `ValueConverter`, `QueryEngine`: rarely needed.
+- `QuerySettings`, `ValueConverter`, `QueryEngine`, `QueryLifecycleEngine`, `QueryLifecycleExecutor`: rarely needed.
 
 Attribute types that Enigma does not know are converted with the `ConversionService` of the application,
 so a registered `Converter<String, MyType>` makes `MyType` filterable.

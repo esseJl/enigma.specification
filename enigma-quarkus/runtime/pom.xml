@@ -11,7 +11,7 @@
 
     <artifactId>enigma-quarkus</artifactId>
     <name>Enigma for Quarkus - Runtime</name>
-    <description>Dynamic filtering, sorting and compile-time DTO projection for Hibernate ORM on Quarkus.</description>
+    <description>Dynamic filtering, sorting, compile-time DTO projection and query lifecycles for Hibernate ORM on Quarkus.</description>
 
     <properties>
         <enigma.module-name>ir.sinqro.enigma.quarkus</enigma.module-name>

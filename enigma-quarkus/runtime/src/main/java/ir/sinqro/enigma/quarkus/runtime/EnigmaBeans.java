@@ -3,6 +3,7 @@ package ir.sinqro.enigma.quarkus.runtime;
 import io.quarkus.arc.DefaultBean;
 import ir.sinqro.enigma.engine.ConversionStrategy;
 import ir.sinqro.enigma.engine.QueryEngine;
+import ir.sinqro.enigma.engine.QueryLifecycleEngine;
 import ir.sinqro.enigma.engine.QuerySettings;
 import ir.sinqro.enigma.engine.ValueConverter;
 import ir.sinqro.enigma.metadata.MetadataRegistry;
@@ -19,7 +20,7 @@ public class EnigmaBeans {
     @Produces
     @Singleton
     @DefaultBean
-    QuerySettings settings(EnigmaConfig config) {
+    QuerySettings settings(EnigmaRuntimeConfig config) {
         return config.toSettings();
     }
 
@@ -44,5 +45,13 @@ public class EnigmaBeans {
     QueryEngine engine(EntityManager entityManager, MetadataRegistry registry, ValueConverter converter,
                        QuerySettings settings) {
         return new QueryEngine(entityManager, registry, converter, settings, Clock.systemDefaultZone());
+    }
+
+    @Produces
+    @Singleton
+    @DefaultBean
+    QueryLifecycleEngine lifecycleEngine(EntityManager entityManager, MetadataRegistry registry,
+                                         ValueConverter converter, QuerySettings settings) {
+        return new QueryLifecycleEngine(entityManager, registry, converter, settings);
     }
 }

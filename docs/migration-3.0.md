@@ -1,6 +1,6 @@
 # Migrating from 2.x to 3.0
 
-1. **Replace the dependency** `ir.sinqro.enigma:enigma.specification` with `enigma-spring-data-jpa` and
+1. **Replace the dependency** `ir.sinqro.enigma:enigma.specification` with `enigma-spring-boot-starter` and
    configure the annotation processor `enigma-processor`; see [Spring](spring.md#setup). Without the
    processor the application does not start. Java packages of the public API are unchanged.
 2. **Fix the errors the processor reports.** They are paths that do not exist on the entity, or point to

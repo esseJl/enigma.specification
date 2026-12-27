@@ -40,8 +40,8 @@ class CustomizationTest {
             .overrideConfigKey("quarkus.datasource.db-kind", "h2")
             .overrideConfigKey("quarkus.datasource.jdbc.url", "jdbc:h2:mem:customization")
             .overrideConfigKey("quarkus.hibernate-orm.schema-management.strategy", "drop-and-create")
-            .overrideConfigKey("enigma.timezone", "Europe/Berlin")
-            .overrideConfigKey("enigma.spec.max-in-size", "2");
+            .overrideConfigKey("quarkus.enigma.timezone", "Europe/Berlin")
+            .overrideConfigKey("quarkus.enigma.spec.max-in-size", "2");
 
     @Singleton
     static class UriConversion implements ConversionStrategy {

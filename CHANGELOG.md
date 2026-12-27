@@ -8,15 +8,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 See [Migrating from 2.x](docs/migration-3.0.md).
 
 ### Added
+- [Query lifecycles](docs/lifecycle.md): an interface to control the filters, the query and the response of a
+  request, with Hibernate's Criteria API or native SQL, while filters, order, page and total stay automatic.
+- Conversions between the request model and the page and sort types of Jakarta Data.
 - `@IgnoreMapping` for DTO fields without a persistent counterpart.
 - Annotation processor that generates all mapping metadata and reports invalid mappings as compile errors.
-- Quarkus extension.
+- Quarkus extension, without any Spring code or Spring compatibility layer.
 - Native image support for Spring. For Quarkus it is prepared but not yet tested.
-- `ConversionStrategy` and the `enigma.*` settings.
+- `ConversionStrategy` and the settings `enigma.*` (Spring) and `quarkus.enigma.*` (Quarkus).
 
 ### Changed
 - The artifact `enigma.specification` is split into `enigma-core`, `enigma-processor`, `enigma-engine` and
-  `enigma-spring-data-jpa`.
+  `enigma-spring-boot-starter`.
+- Hibernate ORM is the persistence provider. The engine uses its API directly.
 - Licensed under the Apache License 2.0.
 - The total is not counted if it follows from the page.
 

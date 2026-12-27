@@ -45,7 +45,7 @@
         <module>enigma-core</module>
         <module>enigma-engine</module>
         <module>enigma-processor</module>
-        <module>enigma-spring-data-jpa</module>
+        <module>enigma-spring-boot-starter</module>
         <module>integration-tests/contract</module>
         <module>integration-tests/spring</module>
     </modules>
@@ -59,8 +59,17 @@
         <spring-boot.version>4.1.1</spring-boot.version>
         <lombok.version>1.18.48</lombok.version>
 
-        <!-- Only for the build-time enhancement of the native sample; the version managed by Spring Boot. -->
+        <!-- What the modules without a framework compile against: the versions managed by Spring Boot. -->
+        <jakarta.persistence.version>3.2.0</jakarta.persistence.version>
+        <jakarta.data.version>1.0.1</jakarta.data.version>
         <hibernate.version>7.4.5.Final</hibernate.version>
+        <jackson-annotations.version>2.21</jackson-annotations.version>
+        <jackson.version>3.1.5</jackson.version>
+        <junit.version>6.0.3</junit.version>
+        <assertj.version>3.27.7</assertj.version>
+        <h2.version>2.4.240</h2.version>
+        <postgresql.version>42.7.13</postgresql.version>
+
         <maven-compiler-plugin.version>3.14.1</maven-compiler-plugin.version>
         <maven-surefire-plugin.version>3.5.4</maven-surefire-plugin.version>
         <maven-jar-plugin.version>3.4.2</maven-jar-plugin.version>
@@ -73,6 +82,8 @@
         <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
     </properties>
 
+    <!-- Only modules of this project. enigma-core and enigma-processor are also used by the Quarkus extension, so this
+         file must not import anything of Spring; the modules for Spring do that themselves. -->
     <dependencyManagement>
         <dependencies>
             <dependency>
@@ -92,15 +103,8 @@
             </dependency>
             <dependency>
                 <groupId>ir.sinqro.enigma</groupId>
-                <artifactId>enigma-spring-data-jpa</artifactId>
+                <artifactId>enigma-spring-boot-starter</artifactId>
                 <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.springframework.boot</groupId>
-                <artifactId>spring-boot-dependencies</artifactId>
-                <version>${spring-boot.version}</version>
-                <type>pom</type>
-                <scope>import</scope>
             </dependency>
         </dependencies>
     </dependencyManagement>

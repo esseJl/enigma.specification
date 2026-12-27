@@ -28,7 +28,8 @@ minor version may need a new version of Enigma. Quarkus 3 is not supported.
 </plugin>
 ```
 
-Add a JDBC driver extension and, for JSON, `quarkus-rest-jackson`. The Quarkus build fails if a
+The extension is native to Quarkus: it uses ArC, Hibernate ORM, Narayana and SmallRye Config, and neither Spring
+nor the Spring compatibility extensions. Add a JDBC driver extension and, for JSON, `quarkus-rest-jackson`. The Quarkus build fails if a
 `@DtoMapper` class was compiled without the processor.
 
 ## A service
@@ -66,10 +67,29 @@ public class BookResource {
 }
 ```
 
+## A query lifecycle
+
+Inject `ir.sinqro.enigma.quarkus.QueryLifecycleExecutor` to run a [query lifecycle](lifecycle.md):
+
+```java
+@Path("/sales/search")
+public class SalesResource {
+    @Inject QueryLifecycleExecutor executor;
+    @Inject PublisherSalesQuery publisherSales;   // @ApplicationScoped, implements PageQueryLifecycle<PublisherSales>
+
+    @POST
+    public PageResponse<PublisherSales> search(QueryRequest request) {
+        return executor.execute(request, publisherSales);
+    }
+}
+```
+
+Transactions and the persistence unit are the same as for a service.
+
 ## Customizing
 
-The settings in [Usage](usage.md#limits) have the same names and are read at runtime. Declare a bean to
-replace a default:
+The settings in [Usage](usage.md#limits) start with `quarkus.enigma` and are read at runtime, for example
+`quarkus.enigma.spec.max-in-size=100`. Declare a bean to replace a default:
 
 - `ResponseUtils`: the shape of `queryPageable`.
 - `ConversionStrategy`: conversion of attribute types that Enigma does not know.

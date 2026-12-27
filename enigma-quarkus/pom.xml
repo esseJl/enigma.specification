@@ -8,7 +8,7 @@
     <version>3.0.0-SNAPSHOT</version>
     <packaging>pom</packaging>
 
-    <name>Enigma Quarkus Parent</name>
+    <name>Enigma for Quarkus - Parent</name>
     <description>Quarkus extension for type-safe dynamic filtering, sorting and DTO projection.</description>
     <url>https://github.com/esseJl/enigma.specification</url>
     <inceptionYear>2026</inceptionYear>
@@ -59,6 +59,7 @@
 
         <assertj.version>3.27.7</assertj.version>
 
+        <maven-enforcer-plugin.version>3.6.3</maven-enforcer-plugin.version>
         <maven-compiler-plugin.version>3.14.1</maven-compiler-plugin.version>
         <maven-surefire-plugin.version>3.5.4</maven-surefire-plugin.version>
         <maven-jar-plugin.version>3.4.2</maven-jar-plugin.version>
@@ -154,6 +155,31 @@
                 </plugin>
             </plugins>
         </pluginManagement>
+        <plugins>
+            <!-- The extension is native to Quarkus: no Spring, and none of the Spring compatibility extensions. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <version>${maven-enforcer-plugin.version}</version>
+                <executions>
+                    <execution>
+                        <id>no-spring</id>
+                        <goals><goal>enforce</goal></goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <excludes>
+                                        <exclude>org.springframework*</exclude>
+                                        <exclude>io.quarkus:quarkus-spring-*</exclude>
+                                        <exclude>ir.sinqro.enigma:enigma-spring-*</exclude>
+                                    </excludes>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
         <resources>
             <resource>
                 <directory>src/main/resources</directory>

@@ -9,11 +9,16 @@ may query. An annotation processor turns that declaration into plain Java code w
 nothing is inspected through reflection at runtime and mistakes such as a misspelled path are compiler
 errors.
 
-There are two integrations with the same features and the same configuration keys:
+Queries that a DTO cannot describe, such as reports, aggregates or native SQL, are written as a
+[query lifecycle](docs/lifecycle.md): you build the query with Hibernate's Criteria API, and Enigma still
+applies the filters, the order and the page of the request.
+
+Hibernate ORM is the persistence provider. There are two integrations with the same features. Each one uses
+only its own framework; the Quarkus extension contains no Spring code:
 
 | You use | Add | Guide |
 |---|---|---|
-| Spring Data JPA (Spring Boot 4.1 or later, Java 17 or later) | `enigma-spring-data-jpa` | [docs/spring.md](docs/spring.md) |
+| Spring Data JPA (Spring Boot 4.1 or later, Java 17 or later) | `enigma-spring-boot-starter` | [docs/spring.md](docs/spring.md) |
 | Quarkus 4.0 (Java 21 or later) | `enigma-quarkus` | [docs/quarkus.md](docs/quarkus.md) |
 
 > Version 3 has not been released yet. Until then, build it with `./build.sh`, which installs
@@ -68,6 +73,7 @@ PageResponse<BookDto> search(@RequestBody QueryRequest request) {
 ## Documentation
 
 - [Usage](docs/usage.md): annotations, requests, operators, grouping, limits
+- [Query lifecycles](docs/lifecycle.md): your own queries, projections and responses
 - [Spring](docs/spring.md) and [Quarkus](docs/quarkus.md): setup, configuration, native images
 - [Migrating from 2.x](docs/migration-3.0.md)
 - [Architecture](docs/architecture.md)

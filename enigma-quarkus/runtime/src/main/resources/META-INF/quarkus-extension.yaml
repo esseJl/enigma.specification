@@ -1,6 +1,6 @@
 name: "Enigma"
 artifact: ${project.groupId}:${project.artifactId}:${project.version}
-description: "Dynamic filtering, sorting and compile-time DTO projection for Hibernate ORM"
+description: "Dynamic filtering, sorting, compile-time DTO projection and query lifecycles for Hibernate ORM"
 metadata:
   short-name: "enigma"
   keywords:
@@ -15,4 +15,4 @@ metadata:
     - "data"
   status: "preview"
   config:
-    - "enigma."
+    - "quarkus.enigma."
