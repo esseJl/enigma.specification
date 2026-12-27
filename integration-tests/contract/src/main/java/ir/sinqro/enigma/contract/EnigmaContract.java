@@ -264,6 +264,36 @@ public abstract class EnigmaContract {
                 .get("count").asInt()).isZero();
     }
 
+    @Test
+    void lifecyclesRunHql() {
+        // Snow 3 categories; Same, Same and Quanta 2; 100% proof_ none
+        JsonNode page = post("book-statistics", "{\"page\":{\"page\":0,\"size\":3}}");
+        assertThat(ids(page)).containsExactly(1, 2, 3);
+        assertThat(page.get("count").asInt()).isEqualTo(5);
+        assertThat(page.at("/result/0/publisher").asString()).isEqualTo("Nashr");
+        assertThat(page.at("/result/0/categories").asInt()).isEqualTo(3);
+        assertThat(page.at("/result/2/publisher").isNull()).isTrue();
+
+        assertThat(ids(post("book-statistics", request(group("AND", filter("categories", "GTE", 2),
+                filter("category", "EQ", "Fiction")), "{\"field\":\"title\",\"direction\":\"DESC\"}"))))
+                .containsExactly(1, 2, 3);
+        assertThat(ids(post("book-statistics", filter("publishedAfter", "EQ", "2005-01-01")))).containsExactly(4, 5);
+        assertThat(ids(post("book-statistics", filter("currency", "EQ", "USD' or '1'='1")))).isEmpty();
+        assertThat(error("book-statistics", request(filter("p.contract", "EQ", "secret"), ""))).contains("p.contract");
+        assertThat(error("book-statistics", request(filter("published", "EQ", "2001-01-01"), ""))).contains("published");
+    }
+
+    @Test
+    void lifecyclesRunSetOperationsOfHql() {
+        JsonNode page = post("names", "{\"filter\":" + filter("name", "CONTAINS", "n")
+                + ",\"sort\":[{\"field\":\"name\",\"direction\":\"DESC\"}],\"page\":{\"page\":0,\"size\":3}}");
+        // Science, Nordic, Nashr, Fiction
+        assertThat(texts(page.get("result"), "name")).containsExactly("Science", "Nordic", "Nashr");
+        assertThat(texts(page.get("result"), "kind")).containsExactly("category", "category", "publisher");
+        assertThat(page.get("count").asInt()).isEqualTo(4);
+        assertThat(error("names", request(filter("contract", "EQ", "secret"), ""))).contains("contract");
+    }
+
     private List<String> revenues(String filter) {
         return post("publisher-statistics", filter).get("publishers").valueStream()
                 .map(n -> (n.get("publisher").isNull() ? null : n.get("publisher").asString()) + ":"

@@ -8,7 +8,8 @@ import ir.sinqro.enigma.model.SortRequest;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Tuple;
 import org.hibernate.SessionFactory;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
@@ -19,6 +20,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
+import java.util.stream.Stream;
 
 import static ir.sinqro.enigma.query.Filters.and;
 import static ir.sinqro.enigma.query.Filters.eq;
@@ -34,7 +37,7 @@ class ConcurrentLifecycleTest extends LifecycleTestSupport {
     }
 
     /** Every stage passes on what belongs to the execution, so that a mix-up becomes visible. */
-    static final class Sales implements PageQueryLifecycle<Sale> {
+    record Sales(String kind, BiConsumer<ProjectionContext, Integer> query) implements PageQueryLifecycle<Sale> {
         @Override
         public void filter(FilterContext filters) {
             filters.rename("name", "product").disable("least");
@@ -42,16 +45,8 @@ class ConcurrentLifecycleTest extends LifecycleTestSupport {
         }
 
         @Override
-        public void project(ProjectionContext query) {
-            var cb = query.criteriaBuilder();
-            var line = query.from(Line.class, "l");
-            var sold = cb.sumAsLong(line.<Integer>get("quantity"));
-            int least = query.disabledFilters().value("least", Integer.class).orElseThrow();
-            query.select("product", line.get("product"));
-            query.select(cb.literal(least));
-            query.aggregate("sold", sold);
-            query.groupBy(line.get("product"));
-            query.having(cb.ge(sold, least));
+        public void project(ProjectionContext context) {
+            query.accept(context, context.disabledFilters().value("least", Integer.class).orElseThrow());
         }
 
         @Override
@@ -65,13 +60,45 @@ class ConcurrentLifecycleTest extends LifecycleTestSupport {
             assertThat(context.attributes().get("marker")).isSameAs(context.request());
             return page;
         }
+
+        @Override
+        public String toString() {
+            return kind;
+        }
     }
 
-    @Test
-    void executionsDoNotInfluenceEachOther() throws Exception {
+    static Stream<Sales> lifecycles() {
+        return Stream.of(
+                new Sales("Criteria API", (query, least) -> {
+                    var cb = query.criteriaBuilder();
+                    var line = query.from(Line.class, "l");
+                    var sold = cb.sumAsLong(line.<Integer>get("quantity"));
+                    query.select("product", line.get("product"));
+                    query.select(cb.literal(least));
+                    query.aggregate("sold", sold);
+                    query.groupBy(line.get("product"));
+                    query.having(cb.ge(sold, least));
+                }),
+                new Sales("HQL", (query, least) -> query.hqlQuery("""
+                        select l.product as product, cast(:least as integer), sum(l.quantity) as sold
+                          from Line l group by product having sum(l.quantity) >= :least""")
+                        .parameter("least", least)),
+                new Sales("HQL with a limit", (query, least) -> query.hqlQuery("""
+                        select l.product as product, cast(:least as integer) as least, sum(l.quantity) as sold
+                          from Line l group by product having sum(l.quantity) >= :least order by product limit 9""")
+                        .parameter("least", least)),
+                new Sales("SQL", (query, least) -> query.nativeQuery("""
+                        select l.product as product, cast(:least as integer) as least, sum(l.quantity) as sold
+                          from lc_line l group by l.product having sum(l.quantity) >= :least""")
+                        .column("product", String.class).column("least", Integer.class).column("sold", Long.class)
+                        .key("product").parameter("least", least)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("lifecycles")
+    void executionsDoNotInfluenceEachOther(Sales lifecycle) throws Exception {
         ThreadLocal<EntityManager> current = new ThreadLocal<>();
         QueryLifecycleEngine engine = engine(threadBound(current));
-        Sales lifecycle = new Sales();
         String[] products = {"pen", "ink", "desk"};
         long[] sold = {12, 4, 2};
         CyclicBarrier start = new CyclicBarrier(THREADS);

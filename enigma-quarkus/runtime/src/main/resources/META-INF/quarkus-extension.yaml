@@ -13,6 +13,6 @@ metadata:
   guide: "https://github.com/esseJl/enigma.specification/blob/master/docs/quarkus.md"
   categories:
     - "data"
-  status: "preview"
+  status: "stable"
   config:
     - "quarkus.enigma."

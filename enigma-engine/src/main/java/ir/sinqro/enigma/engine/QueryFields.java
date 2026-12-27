@@ -25,7 +25,7 @@ final class QueryFields {
     sealed interface Operand {
 
         /** An expression of the query. */
-        record Value(Expression<?> expression, boolean aggregate) implements Operand {
+        record Value(Expression<?> expression, QueryModel.Source source) implements Operand {
         }
 
         /** An attribute that is reached from a root or join. */
@@ -59,10 +59,6 @@ final class QueryFields {
         }
     }
 
-    boolean hasBase() {
-        return base != null;
-    }
-
     From<?, ?> requireBase() {
         if (base == null) {
             throw new IllegalStateException("The query has no root yet; call from(...) first");
@@ -87,17 +83,17 @@ final class QueryFields {
         return from;
     }
 
-    void name(String name, Expression<?> expression, boolean aggregate) {
+    void name(String name, Expression<?> expression, QueryModel.Source source) {
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("name must not be blank");
         }
-        if (names.putIfAbsent(name, new Operand.Value(expression, aggregate)) != null) {
+        if (names.putIfAbsent(name, new Operand.Value(expression, source)) != null) {
             throw new IllegalArgumentException("Name '" + name + "' is already in use");
         }
     }
 
     boolean hasAggregate() {
-        return names.values().stream().anyMatch(Operand.Value::aggregate);
+        return names.values().stream().anyMatch(value -> value.source() == QueryModel.Source.GROUP);
     }
 
     /** Lets the client use the attributes it gets to see anyway. */
@@ -106,7 +102,7 @@ final class QueryFields {
             if (selection instanceof Expression<?> expression) {
                 String path = pathFromBase(expression);
                 if (path != null) {
-                    selected.putIfAbsent(path, new Operand.Value(expression, false));
+                    selected.putIfAbsent(path, new Operand.Value(expression, QueryModel.Source.ROW));
                 }
             }
         }
@@ -153,7 +149,7 @@ final class QueryFields {
         if (aliased == null) {
             return reach(requireBase(), path);
         }
-        return dot < 0 ? new Operand.Value(aliased, false) : reach(aliased, path.substring(dot + 1));
+        return dot < 0 ? new Operand.Value(aliased, QueryModel.Source.ROW) : reach(aliased, path.substring(dot + 1));
     }
 
     private Operand reach(From<?, ?> owner, String path) {
@@ -171,20 +167,23 @@ final class QueryFields {
         }
         StringBuilder result = new StringBuilder();
         for (JpaPath<?> current = path; current != base; current = current.getLhs()) {
-            String segment;
-            if (current instanceof Join<?, ?> join) {
-                Attribute<?, ?> attribute = join.getAttribute();
-                segment = attribute == null || attribute.isCollection() ? null : attribute.getName();
-            } else {
-                segment = current == null || current instanceof From<?, ?>
-                        ? null : current.getNavigablePath().getLocalName();
-            }
+            String segment = current instanceof Join<?, ?> join && join.getAttribute() != null
+                    && join.getAttribute().isCollection() ? null : attributeName(current);
             if (segment == null) {
                 return null;
             }
             result.insert(0, result.isEmpty() ? segment : segment + ".");
         }
         return result.isEmpty() ? null : result.toString();
+    }
+
+    /** Name of the attribute at the end of a path; {@code null} for roots and joins of entities. */
+    private static String attributeName(JpaPath<?> path) {
+        if (path instanceof Join<?, ?> join) {
+            Attribute<?, ?> attribute = join.getAttribute();
+            return attribute == null ? null : attribute.getName();
+        }
+        return path == null || path instanceof From<?, ?> ? null : path.getNavigablePath().getLocalName();
     }
 
     // ------------------------------------------------------------------ fields of requests
@@ -205,7 +204,7 @@ final class QueryFields {
         String declared = declaredPath(field, plan.allowedTypes(), usage);
         Operand.Value named = names.get(field);
         if (named != null) {
-            requireEnabled(pathFromBase(named.expression()), usage);
+            requireEnabled(named.expression(), usage);
             return named;
         }
         if (declared != null) {
@@ -216,7 +215,7 @@ final class QueryFields {
         }
         Operand.Value visible = selected.get(field);
         if (visible != null) {
-            requireEnabled(field, usage);
+            requireEnabled(visible.expression(), usage);
             return visible;
         }
         throw new QueryRuleException("Field '" + field + "' is not part of this query and cannot be used for " + usage);
@@ -238,13 +237,31 @@ final class QueryFields {
         return null;
     }
 
-    /** Respects {@code @DisableSpecificationQuery} on the attributes of the entity. */
-    private void requireEnabled(String path, String usage) {
-        Class<?> entity = path == null ? null : requireBase().getJavaType();
-        if (entity != null && registry.contains(entity)) {
-            FieldMeta field = registry.require(entity).fields().get(path);
+    /**
+     * Respects {@code @DisableSpecificationQuery} on every attribute that leads to the expression, from
+     * whichever root or join it starts.
+     */
+    private void requireEnabled(Expression<?> expression, String usage) {
+        String path = null;
+        JpaPath<?> current = expression instanceof JpaPath<?> start ? start : null;
+        while (current != null) {
+            if (path != null) {
+                requireEnabled(current.getJavaType(), path, usage);
+            }
+            String name = attributeName(current);
+            if (name == null) {
+                return;
+            }
+            path = path == null ? name : name + "." + path;
+            current = current.getLhs();
+        }
+    }
+
+    private void requireEnabled(Class<?> type, String path, String usage) {
+        if (type != null && registry.contains(type)) {
+            FieldMeta field = registry.require(type).fields().get(path);
             if (field != null && field.disabled()) {
-                registry.requireAllowed(path, entity, usage);
+                registry.requireAllowed(path, type, usage);
             }
         }
     }

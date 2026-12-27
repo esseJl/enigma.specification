@@ -10,7 +10,6 @@ import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.Order;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
-import jakarta.persistence.criteria.Selection;
 import org.hibernate.query.criteria.HibernateCriteriaBuilder;
 import org.hibernate.query.criteria.JpaCriteriaQuery;
 import org.hibernate.query.criteria.JpaPath;
@@ -91,7 +90,12 @@ final class CriteriaAssembler {
 
     private static Bound bind(Term term, Function<Term.Condition, Operand> resolver) {
         if (term instanceof Term.Condition condition) {
-            return new Leaf(condition, resolver.apply(condition));
+            Operand operand = resolver.apply(condition);
+            if (operand instanceof Operand.Value value && value.source() == QueryModel.Source.WINDOW) {
+                throw new QueryRuleException("Field '" + condition.clientField()
+                        + "' is calculated by a window function and cannot be used for filter");
+            }
+            return new Leaf(condition, operand);
         }
         Term.Group group = (Term.Group) term;
         return new Branch(group.operator(), group.children().stream().map(child -> bind(child, resolver)).toList());
@@ -108,7 +112,7 @@ final class CriteriaAssembler {
 
     private static boolean dependsOnAggregate(Bound bound) {
         return bound instanceof Leaf leaf
-                ? leaf.operand() instanceof Operand.Value value && value.aggregate()
+                ? leaf.operand() instanceof Operand.Value value && value.source() == QueryModel.Source.GROUP
                 : ((Branch) bound).children().stream().anyMatch(CriteriaAssembler::dependsOnAggregate);
     }
 
@@ -205,8 +209,13 @@ final class CriteriaAssembler {
 
     // ------------------------------------------------------------------ order
 
-    /** The order of the client, then the one of the application, then what makes the order unique. */
-    void order(List<RequestPlan.Sorting> sorts, Function<RequestPlan.Sorting, Operand> resolver) {
+    /**
+     * The order of the client, then the one of the application, then what makes the order unique.
+     *
+     * @param singleRow whether the query calculates one row from all others, which leaves nothing to order
+     */
+    void order(List<RequestPlan.Sorting> sorts, Function<RequestPlan.Sorting, Operand> resolver,
+               boolean singleRow) {
         Map<Object, Order> orders = new LinkedHashMap<>();
         for (RequestPlan.Sorting sorting : sorts) {
             addSort(orders, sorting, resolver.apply(sorting));
@@ -214,8 +223,10 @@ final class CriteriaAssembler {
         for (Order order : query.getOrderList()) {
             orders.putIfAbsent(key(order.getExpression()), order);
         }
-        for (Expression<?> expression : uniqueKey()) {
-            orders.putIfAbsent(key(expression), cb.asc(expression));
+        if (!singleRow) {
+            for (Expression<?> expression : uniqueKey()) {
+                orders.putIfAbsent(key(expression), cb.asc(expression));
+            }
         }
         if (!orders.isEmpty()) {
             query.orderBy(new ArrayList<>(orders.values()));
@@ -247,8 +258,8 @@ final class CriteriaAssembler {
     }
 
     private boolean isSelected(Object key) {
-        return selections(query.getSelection()).stream()
-                .anyMatch(selection -> selection instanceof Expression<?> expression && key(expression).equals(key));
+        return QueryModel.elements(query).stream().anyMatch(element ->
+                element.selection() instanceof Expression<?> expression && key(expression).equals(key));
     }
 
     /** Some databases reject a column that occurs twice in {@code ORDER BY}. */
@@ -268,7 +279,7 @@ final class CriteriaAssembler {
         }
     }
 
-    private boolean isGrouped() {
+    boolean isGrouped() {
         return !query.getGroupList().isEmpty();
     }
 
@@ -278,49 +289,58 @@ final class CriteriaAssembler {
         if (isGrouped()) {
             query.getGroupList().forEach(expression -> addIdentity(key, expression));
         } else if (query.isDistinct()) {
-            for (Selection<?> selection : selections(query.getSelection())) {
-                if (selection instanceof Expression<?> expression) {
-                    addIdentity(key, expression);
-                }
+            addSelection(key);
+        } else {
+            boolean known = true;
+            for (From<?, ?> root : query.getRootList()) {
+                known &= addRowIdentity(key, root);
             }
-        } else if (!fields.hasAggregate()) { // an aggregate without groups is a single row
-            Set<From<?, ?>> visited = Collections.newSetFromMap(new IdentityHashMap<>());
-            query.getRoots().forEach(root -> addRowIdentity(key, root, visited));
+            if (!known) { // a derived table: what is selected has to do
+                addSelection(key);
+            }
         }
         return key;
     }
 
-    /** The id of a root and of every join that may repeat its rows. */
-    private void addRowIdentity(List<Expression<?>> key, From<?, ?> from, Set<From<?, ?>> visited) {
-        if (!visited.add(from)) {
-            return;
-        }
-        boolean toOne = from instanceof Join<?, ?> join && join.getAttribute() != null
-                && !join.getAttribute().isCollection();
-        if (!toOne) {
-            addIdentity(key, from);
-        }
-        from.getJoins().forEach(join -> addRowIdentity(key, join, visited));
-    }
-
-    private void addIdentity(List<Expression<?>> key, Expression<?> expression) {
-        Class<?> type = expression.getJavaType();
-        if (!(expression instanceof From<?, ?> from)) {
-            key.add(expression);
-        } else if (type != null) {
-            List<String> ids = paths.idAttributes(type);
-            if (!ids.isEmpty()) {
-                ids.forEach(id -> key.add(from.get(id)));
-            } else if (Comparable.class.isAssignableFrom(Types.wrap(type))) { // elements that are simple values
-                key.add(from);
+    private void addSelection(List<Expression<?>> key) {
+        for (QueryModel.Element element : QueryModel.elements(query)) {
+            if (element.selection() instanceof Expression<?> expression) {
+                addIdentity(key, expression);
             }
         }
     }
 
-    static List<Selection<?>> selections(Selection<?> selection) {
-        if (selection == null) {
-            return List.of();
+    /**
+     * Adds the id of a root and of every join that may repeat its rows.
+     *
+     * @return whether that identifies the rows
+     */
+    private boolean addRowIdentity(List<Expression<?>> key, From<?, ?> from) {
+        boolean toOne = from instanceof Join<?, ?> join && join.getAttribute() != null
+                && !join.getAttribute().isCollection();
+        boolean known = toOne || addIdentity(key, from);
+        for (From<?, ?> join : QueryModel.joins(from)) {
+            known &= addRowIdentity(key, join);
         }
-        return selection.isCompoundSelection() ? List.copyOf(selection.getCompoundSelectionItems()) : List.of(selection);
+        return known;
+    }
+
+    /** Adds what identifies the value of an expression, unless it cannot be compared. */
+    private boolean addIdentity(List<Expression<?>> key, Expression<?> expression) {
+        if (!(expression instanceof From<?, ?> from)) {
+            key.add(expression);
+            return true;
+        }
+        Class<?> type = from.getJavaType();
+        List<String> ids = type == null ? List.of() : paths.idAttributes(type);
+        if (!ids.isEmpty()) {
+            ids.forEach(id -> key.add(from.get(id)));
+            return true;
+        }
+        if (type != null && Comparable.class.isAssignableFrom(Types.wrap(type))) { // elements that are simple values
+            key.add(from);
+            return true;
+        }
+        return false;
     }
 }

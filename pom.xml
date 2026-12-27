@@ -5,7 +5,7 @@
 
     <groupId>ir.sinqro.enigma</groupId>
     <artifactId>enigma-parent</artifactId>
-    <version>3.0.0-SNAPSHOT</version>
+    <version>3.1.0</version>
     <packaging>pom</packaging>
 
     <name>Enigma Parent</name>
@@ -46,6 +46,7 @@
         <module>enigma-engine</module>
         <module>enigma-processor</module>
         <module>enigma-spring-boot-starter</module>
+        <module>enigma-spring-data-jpa</module>
         <module>integration-tests/contract</module>
         <module>integration-tests/spring</module>
     </modules>
@@ -53,23 +54,24 @@
     <properties>
         <maven.compiler.release>17</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <project.build.outputTimestamp>2026-12-26T00:00:00Z</project.build.outputTimestamp>
+        <project.build.outputTimestamp>2026-12-27T04:46:13Z</project.build.outputTimestamp>
 
         <!-- Supported baseline; CI also runs the build with the newest Spring Boot line. -->
-        <spring-boot.version>4.1.1</spring-boot.version>
+        <spring-boot.version>4.1.4</spring-boot.version>
         <lombok.version>1.18.48</lombok.version>
 
         <!-- What the modules without a framework compile against: the versions managed by Spring Boot. -->
         <jakarta.persistence.version>3.2.0</jakarta.persistence.version>
-        <jakarta.data.version>1.0.1</jakarta.data.version>
-        <hibernate.version>7.4.5.Final</hibernate.version>
+        <jakarta.data.version>1.0.2</jakarta.data.version>
+        <hibernate.version>7.4.18.Final</hibernate.version>
         <jackson-annotations.version>2.21</jackson-annotations.version>
-        <jackson.version>3.1.5</jackson.version>
+        <jackson.version>3.1.9</jackson.version>
         <junit.version>6.0.3</junit.version>
         <assertj.version>3.27.7</assertj.version>
         <h2.version>2.4.240</h2.version>
-        <postgresql.version>42.7.13</postgresql.version>
+        <postgresql.version>42.7.15</postgresql.version>
 
+        <maven-enforcer-plugin.version>3.6.3</maven-enforcer-plugin.version>
         <maven-compiler-plugin.version>3.14.1</maven-compiler-plugin.version>
         <maven-surefire-plugin.version>3.5.4</maven-surefire-plugin.version>
         <maven-jar-plugin.version>3.4.2</maven-jar-plugin.version>
@@ -205,6 +207,23 @@
             <id>release</id>
             <build>
                 <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-enforcer-plugin</artifactId>
+                        <version>${maven-enforcer-plugin.version}</version>
+                        <executions>
+                            <execution>
+                                <id>final-versions</id>
+                                <goals><goal>enforce</goal></goals>
+                                <configuration>
+                                    <rules>
+                                        <requireReleaseVersion/>
+                                        <requireReleaseDeps/>
+                                    </rules>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-source-plugin</artifactId>

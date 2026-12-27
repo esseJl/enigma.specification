@@ -119,6 +119,9 @@ final class PathResolver {
     }
 
     private EntityType<?> entityOrNull(Class<?> type) {
+        if (type == null) {
+            return null;
+        }
         try {
             return entityManager.getMetamodel().entity(type);
         } catch (IllegalArgumentException notAnEntity) {
@@ -126,7 +129,11 @@ final class PathResolver {
         }
     }
 
+    /** {@code type} is {@code null} for a derived table. */
     private Attribute<?, ?> attributeOrNull(Class<?> type, String name) {
+        if (type == null) {
+            return null;
+        }
         try {
             ManagedType<?> managed = entityManager.getMetamodel().managedType(type);
             return managed.getAttribute(name);

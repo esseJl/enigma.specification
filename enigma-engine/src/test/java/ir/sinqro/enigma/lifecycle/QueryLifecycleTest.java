@@ -294,6 +294,15 @@ class QueryLifecycleTest extends LifecycleTestSupport {
     }
 
     @Test
+    void selectingADisabledAttributeOfAJoinDoesNotMakeItQueryable() {
+        assertThatThrownBy(() -> run(request(eq("remark", "n1"), 0, 5), query -> {
+            query.from(Customer.class);
+            query.join("purchases", "p");
+            query.select("remark", query.path("p.note"));
+        })).isInstanceOf(QueryRuleException.class).hasMessageContaining("internal");
+    }
+
+    @Test
     void theApplicationMayUseADisabledAttribute() {
         assertThat(firsts(run(request(eq("remark", "n1"), 0, 10), filters -> filters.rename("remark", "note"),
                 QueryLifecycleTest::purchases))).containsExactly("P-1");
@@ -493,6 +502,118 @@ class QueryLifecycleTest extends LifecycleTestSupport {
 
         assertThat(firsts(page)).containsExactly("desk", "ink");
         assertThat(page.count()).isEqualTo(6);
+    }
+
+    @Test
+    void aWindowFunctionCannotBeFiltered() {
+        assertThatThrownBy(() -> run(request(eq("rank", 1), 0, 5), query -> {
+            var cb = query.criteriaBuilder();
+            var line = query.from(Line.class);
+            query.select("rank", cb.rowNumber(cb.createWindow().orderBy(cb.asc(line.get("id")))));
+        })).isInstanceOf(QueryRuleException.class).hasMessageContaining("'rank'");
+    }
+
+    @Test
+    void recognizesAggregates() {
+        var page = run(request(gt("lines", 1), 0, 5), query -> {
+            var line = query.from(Line.class);
+            query.select("number", line.get("purchase").get("number"));
+            query.select("lines", query.criteriaBuilder().count(line));
+            query.groupBy(line.get("purchase").get("number"));
+        });
+
+        assertThat(page.result()).containsExactly(List.of("P-1", 2L), List.of("P-4", 2L));
+    }
+
+    @Test
+    void countsOneRowForAggregatesWithoutGroups() {
+        List<Consumer<ProjectionContext>> variants = List.of(
+                query -> query.aggregate("lines", query.criteriaBuilder().count(query.from(Line.class))),
+                query -> query.select("lines", query.criteriaBuilder().count(query.from(Line.class))),
+                query -> query.select(query.criteriaBuilder().count(query.from(Line.class))),
+                query -> {
+                    var line = query.criteriaQuery().from(Line.class);
+                    query.criteriaQuery().multiselect(query.criteriaBuilder().count(line));
+                });
+
+        for (Consumer<ProjectionContext> variant : variants) {
+            var page = run(request(null, 0, 1), variant);
+            assertThat(page.result()).containsExactly(List.of(6L));
+            assertThat(page.count()).isEqualTo(1);
+            assertThat(run(request(null, 1, 1), variant).count()).isEqualTo(1);
+        }
+        assertThat(run(request(gt("lines", 6), 0, 1), variants.get(1)).count()).isZero();
+    }
+
+    @Test
+    void theTotalMatchesTheRowsOfPathsWithoutAJoin() {
+        List<Consumer<ProjectionContext>> variants = List.of(
+                query -> query.select("buyer", query.from(Purchase.class).get("customer").get("name")),
+                query -> query.select(query.from(Purchase.class).get("customer")),
+                query -> {
+                    var purchase = query.from(Purchase.class);
+                    query.select("number", purchase.get("number"));
+                    query.orderBy(query.criteriaBuilder().asc(purchase.get("customer").get("name")));
+                });
+
+        for (Consumer<ProjectionContext> variant : variants) {
+            assertThat(run(request(null, 0, 10), variant).result()).hasSize(4);
+            assertThat(run(request(null, 0, 1), variant).count()).isEqualTo(4);
+        }
+        assertThat(run(request(null, 0, 1), QueryLifecycleTest::purchases).count()).isEqualTo(5);
+    }
+
+    @Test
+    void selectsTheSameExpressionTwice() {
+        var page = run(request(eq("b", "P-2"), 0, 10), query -> {
+            query.from(Purchase.class);
+            query.select("a", query.path("number"));
+            query.select("b", query.path("number"));
+        });
+
+        assertThat(page.result()).containsExactly(List.of("P-2", "P-2"));
+    }
+
+    @Test
+    void aFetchedCollectionCannotBePaged() {
+        assertThatIllegalStateException().isThrownBy(() -> run(null, query -> query.from(Purchase.class).fetch("lines")))
+                .withMessageContaining("fetched collection");
+    }
+
+    @Test
+    void bindsParametersForThePageAndTheTotal() {
+        var page = run(request(null, 0, 1), query -> {
+            var cb = query.criteriaBuilder();
+            var line = query.from(Line.class);
+            query.select("id", line.get("id"));
+            query.select(cb.concat(cb.parameter(String.class, "prefix"), line.<String>get("product")));
+            query.where(cb.gt(line.<Integer>get("quantity"), cb.parameter(Integer.class, "least")));
+            query.parameter("least", 1).parameter("prefix", "x-");
+        });
+
+        assertThat(page.result()).containsExactly(List.of(1L, "x-pen"));
+        assertThat(page.count()).isEqualTo(3);
+        assertThatIllegalArgumentException().isThrownBy(() -> run(null, query -> {
+            purchases(query);
+            query.parameter("unknown", 1);
+        })).withMessageContaining("unknown");
+    }
+
+    @Test
+    void pagesNeitherRepeatNorSkipRowsOfJoinedEntities() {
+        List<Object> rows = new ArrayList<>();
+        for (int page = 0; page < 6; page++) {
+            rows.addAll(run(request(null, page, 3, SortRequest.asc("city")), query -> {
+                var cb = query.criteriaBuilder();
+                var customer = query.from(Customer.class);
+                var line = customer.join(Line.class, JoinType.INNER);
+                line.on(cb.isNotNull(line.get("id")));
+                query.select("city", customer.get("city"));
+                query.select(customer.get("id"), line.get("id"));
+            }).result());
+        }
+
+        assertThat(rows).hasSize(18).doesNotHaveDuplicates();
     }
 
     @Test

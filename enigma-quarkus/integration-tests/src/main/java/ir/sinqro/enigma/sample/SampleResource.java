@@ -1,13 +1,16 @@
 package ir.sinqro.enigma.sample;
 
 import ir.sinqro.enigma.contract.Dtos.BookDto;
+import ir.sinqro.enigma.contract.Dtos.BookStats;
 import ir.sinqro.enigma.contract.Dtos.CategoryDto;
 import ir.sinqro.enigma.contract.Dtos.CategoryStats;
 import ir.sinqro.enigma.contract.Dtos.CopyDto;
 import ir.sinqro.enigma.contract.Dtos.GroupedBookDto;
+import ir.sinqro.enigma.contract.Dtos.NamedThing;
 import ir.sinqro.enigma.contract.Dtos.StatsReport;
 import ir.sinqro.enigma.contract.Dtos.TitleDto;
 import ir.sinqro.enigma.contract.Library.Book;
+import ir.sinqro.enigma.contract.Lifecycles;
 import ir.sinqro.enigma.exception.QueryRuleException;
 import ir.sinqro.enigma.model.PageResponse;
 import ir.sinqro.enigma.model.QueryRequest;
@@ -28,22 +31,16 @@ public class SampleResource {
     private final Services.CategoryService categories;
     private final Services.CopyService copies;
     private final QueryLifecycleExecutor executor;
-    private final Lifecycles.PublisherStatistics publisherStatistics;
-    private final Lifecycles.CategoryStatistics categoryStatistics;
 
     SampleResource(Services.BookService books, Services.AvailableBookService available,
                    Services.GroupedBookService grouped, Services.CategoryService categories,
-                   Services.CopyService copies, QueryLifecycleExecutor executor,
-                   Lifecycles.PublisherStatistics publisherStatistics,
-                   Lifecycles.CategoryStatistics categoryStatistics) {
+                   Services.CopyService copies, QueryLifecycleExecutor executor) {
         this.books = books;
         this.available = available;
         this.grouped = grouped;
         this.categories = categories;
         this.copies = copies;
         this.executor = executor;
-        this.publisherStatistics = publisherStatistics;
-        this.categoryStatistics = categoryStatistics;
     }
 
     @POST
@@ -99,13 +96,25 @@ public class SampleResource {
     @POST
     @Path("publisher-statistics")
     public StatsReport publisherStatistics(QueryRequest request) {
-        return executor.execute(request, publisherStatistics);
+        return executor.execute(request, new Lifecycles.PublisherStatistics());
     }
 
     @POST
     @Path("category-statistics")
     public PageResponse<CategoryStats> categoryStatistics(QueryRequest request) {
-        return executor.execute(request, categoryStatistics);
+        return executor.execute(request, new Lifecycles.CategoryStatistics());
+    }
+
+    @POST
+    @Path("book-statistics")
+    public PageResponse<BookStats> bookStatistics(QueryRequest request) {
+        return executor.execute(request, new Lifecycles.BookStatistics());
+    }
+
+    @POST
+    @Path("names")
+    public PageResponse<NamedThing> names(QueryRequest request) {
+        return executor.execute(request, new Lifecycles.Names());
     }
 
     @ServerExceptionMapper

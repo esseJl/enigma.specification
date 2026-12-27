@@ -1,12 +1,13 @@
 # Spring Boot
 
-Requires Spring Boot 4.1 or later and Java 17 or later.
+Requires Spring Boot 4.1 or later and Java 17 or later. In version 3.0.0 the starter was called
+`enigma-spring-data-jpa`; that name still leads to it.
 
 ## Setup
 
 ```xml
 <properties>
-    <enigma.version>3.0.0</enigma.version>
+    <enigma.version>3.1.0</enigma.version>
 </properties>
 
 <dependency>
@@ -34,8 +35,8 @@ Requires Spring Boot 4.1 or later and Java 17 or later.
 Gradle:
 
 ```kotlin
-implementation("ir.sinqro.enigma:enigma-spring-boot-starter:3.0.0")
-annotationProcessor("ir.sinqro.enigma:enigma-processor:3.0.0")
+implementation("ir.sinqro.enigma:enigma-spring-boot-starter:3.1.0")
+annotationProcessor("ir.sinqro.enigma:enigma-processor:3.1.0")
 ```
 
 Every module that contains `@DtoMapper` classes or entities needs the processor. A service whose DTO was

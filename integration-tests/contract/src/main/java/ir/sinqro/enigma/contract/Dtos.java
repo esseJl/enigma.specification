@@ -98,4 +98,10 @@ public final class Dtos {
 
     public record CategoryStats(Long id, String name, long books) {
     }
+
+    public record BookStats(Long id, String title, String publisher, long categories) {
+    }
+
+    public record NamedThing(String name, String kind) {
+    }
 }

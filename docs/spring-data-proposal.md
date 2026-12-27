@@ -79,7 +79,7 @@ ask for an issue before any code for a change of the API. So the order is:
 
 1. Read this document and the code until you can defend every part. The guidelines accept contributions made
    with AI tools only from a person who has reviewed and understood them, and none from automated accounts.
-2. Publish version 3.0.0, so the team can try it.
+2. Publish a stable version, so the team can try it.
 3. Open an issue in [spring-data-jpa](https://github.com/spring-projects/spring-data-jpa/issues) with the
    sections *Problem*, *Proposal* and *Questions for the team*. Wait for the answer.
 4. Only if the team agrees: prepare one pull request for the agreed part, from a branch of `main`, with

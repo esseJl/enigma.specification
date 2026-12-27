@@ -5,7 +5,7 @@
 
     <groupId>ir.sinqro.enigma</groupId>
     <artifactId>enigma-quarkus-parent</artifactId>
-    <version>3.0.0-SNAPSHOT</version>
+    <version>3.1.0</version>
     <packaging>pom</packaging>
 
     <name>Enigma for Quarkus - Parent</name>
@@ -42,22 +42,23 @@
     </issueManagement>
 
     <modules>
-        <module>engine</module>
         <module>runtime</module>
         <module>deployment</module>
         <module>integration-tests</module>
     </modules>
 
     <properties>
-        <maven.compiler.release>21</maven.compiler.release>
+        <maven.compiler.release>17</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <project.build.outputTimestamp>2026-12-26T00:00:00Z</project.build.outputTimestamp>
+        <project.build.outputTimestamp>2026-12-27T04:46:14Z</project.build.outputTimestamp>
 
-        <quarkus.version>4.0.2</quarkus.version>
+        <!-- The LTS release. Quarkus 4.0 comes with release candidates of Hibernate ORM 8. -->
+        <quarkus.version>3.40.2.1</quarkus.version>
         <!-- The engine and the annotation processor, released together with this extension. -->
         <enigma.version>${project.version}</enigma.version>
 
         <assertj.version>3.27.7</assertj.version>
+        <jackson3.version>3.1.9</jackson3.version>
 
         <maven-enforcer-plugin.version>3.6.3</maven-enforcer-plugin.version>
         <maven-compiler-plugin.version>3.14.1</maven-compiler-plugin.version>
@@ -87,8 +88,8 @@
             </dependency>
             <dependency>
                 <groupId>ir.sinqro.enigma</groupId>
-                <artifactId>enigma-engine-jpa4</artifactId>
-                <version>${project.version}</version>
+                <artifactId>enigma-engine</artifactId>
+                <version>${enigma.version}</version>
             </dependency>
             <dependency>
                 <groupId>ir.sinqro.enigma</groupId>
@@ -216,6 +217,23 @@
             <id>release</id>
             <build>
                 <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-enforcer-plugin</artifactId>
+                        <version>${maven-enforcer-plugin.version}</version>
+                        <executions>
+                            <execution>
+                                <id>final-versions</id>
+                                <goals><goal>enforce</goal></goals>
+                                <configuration>
+                                    <rules>
+                                        <requireReleaseVersion/>
+                                        <requireReleaseDeps/>
+                                    </rules>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-source-plugin</artifactId>

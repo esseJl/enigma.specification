@@ -21,7 +21,7 @@ public interface NativeProjection {
      */
     NativeProjection column(String name, Class<?> type);
 
-    /** Sets the parameter {@code :name} of the statement. */
+    /** Sets the parameter {@code :name} of the statement, like {@link ProjectionContext#parameter}. */
     NativeProjection parameter(String name, Object value);
 
     /** Default order, applied after the one of the client. Properties are names of columns. */

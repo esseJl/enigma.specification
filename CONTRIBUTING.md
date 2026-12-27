@@ -11,7 +11,7 @@ Bug reports, questions and pull requests are welcome.
 
 ## Building
 
-You need a JDK 21 or later and Maven 3.9.
+You need a JDK 17 or later and Maven 3.9.
 
 ```sh
 ./build.sh                                   # everything, with all tests

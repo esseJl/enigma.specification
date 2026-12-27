@@ -9,9 +9,9 @@ may query. An annotation processor turns that declaration into plain Java code w
 nothing is inspected through reflection at runtime and mistakes such as a misspelled path are compiler
 errors.
 
-Queries that a DTO cannot describe, such as reports, aggregates or native SQL, are written as a
-[query lifecycle](docs/lifecycle.md): you build the query with Hibernate's Criteria API, and Enigma still
-applies the filters, the order and the page of the request.
+Queries that a DTO cannot describe, such as reports or aggregates, are written as a
+[query lifecycle](docs/lifecycle.md): you build the query with Hibernate's Criteria API, HQL or native SQL, and
+Enigma still applies the filters, the order and the page of the request.
 
 Hibernate ORM is the persistence provider. There are two integrations with the same features. Each one uses
 only its own framework; the Quarkus extension contains no Spring code:
@@ -19,11 +19,8 @@ only its own framework; the Quarkus extension contains no Spring code:
 | You use | Add | Guide |
 |---|---|---|
 | Spring Data JPA (Spring Boot 4.1 or later, Java 17 or later) | `enigma-spring-boot-starter` | [docs/spring.md](docs/spring.md) |
-| Quarkus 4.0 (Java 21 or later) | `enigma-quarkus` | [docs/quarkus.md](docs/quarkus.md) |
+| Quarkus 3.40 LTS (Java 17 or later) | `enigma-quarkus` | [docs/quarkus.md](docs/quarkus.md) |
 
-> Version 3 has not been released yet. Until then, build it with `./build.sh`, which installs
-> `3.0.0-SNAPSHOT` into your local Maven repository.
->
 > Enigma is an independent project. It is not part of, or endorsed by, Spring or Quarkus.
 
 ## Example
@@ -77,7 +74,7 @@ public PageResponse<BookDto> list(@RequestBody QueryRequest request) {
 - [Usage](docs/usage.md): annotations, requests, operators, grouping, limits
 - [Query lifecycles](docs/lifecycle.md): your own queries, projections and responses
 - [Spring](docs/spring.md) and [Quarkus](docs/quarkus.md): setup, configuration, native images
-- [Migrating from 2.x](docs/migration-3.0.md)
+- [Migrating from 2.x](docs/migration-3.0.md) and [upgrading from 3.0](CHANGELOG.md#upgrading-from-300)
 - [Architecture](docs/architecture.md)
 - [Proposal for Spring Data](docs/spring-data-proposal.md): a draft, not submitted
 - [Changelog](CHANGELOG.md)

@@ -20,9 +20,15 @@ import org.hibernate.query.criteria.JpaRoot;
 import java.util.function.Consumer;
 
 /**
- * Stage 2: the query. The methods here are shortcuts for frequent steps and add to
- * {@link #criteriaQuery()}; everything else in Hibernate's Criteria API is available on that object and
- * on {@link #criteriaBuilder()}, and both ways can be mixed.
+ * Stage 2: the query. There are three ways to write it:
+ * <ul>
+ *   <li>With Hibernate's Criteria API. The methods here are shortcuts for frequent steps and add to
+ *       {@link #criteriaQuery()}; everything else is available on that object and on
+ *       {@link #criteriaBuilder()}, and both ways can be mixed.</li>
+ *   <li>With HQL. {@link #hqlQuery} translates a statement into the same criteria query, so all methods
+ *       here can be used to extend it.</li>
+ *   <li>With SQL, see {@link #nativeQuery}.</li>
+ * </ul>
  *
  * <h2>Paths</h2>
  * A path is a chain of attributes such as {@code "publisher.name"}. It starts at an alias if its first
@@ -48,10 +54,59 @@ public interface ProjectionContext extends ExecutionContext {
 
     HibernateCriteriaBuilder criteriaBuilder();
 
+    /** The query that everything here adds to. After {@link #hqlQuery} it contains the HQL statement. */
     JpaCriteriaQuery<Tuple> criteriaQuery();
 
     /** The session of the current transaction. */
     Session session();
+
+    // ------------------------------------------------------------------ HQL and SQL
+
+    /**
+     * Starts with an HQL statement instead of an empty query:
+     * <pre>{@code
+     * query.hqlQuery("""
+     *         select p.name as publisher, count(b) as books
+     *           from Book b left join b.publisher p
+     *          where b.price > :least
+     *          group by p.name""")
+     *      .parameter("least", 10);
+     * }</pre>
+     * The rest of this context then refers to that statement. Its aliases can be used in paths, such as
+     * {@code "p.name"}, and the client can filter and sort by what it selects, under the alias given with
+     * {@code as}. {@link #select}, {@link #where}, {@link #join} and the other methods extend it.
+     * <p>
+     * A set operation such as {@code union}, and a statement with its own {@code limit}, {@code offset} or
+     * {@code fetch}, becomes a derived table: the request, and whatever is added here, applies to its
+     * result. All elements it selects need an alias then, and its aliases cannot be used in paths. The
+     * order of a set operation has to be written after parentheses: {@code (... union ...) order by name}.
+     * <p>
+     * A path such as {@code b.publisher.name} is an inner join in HQL and leaves out books without a
+     * publisher; use {@code left join} to keep them. Collections cannot be fetched together with a page.
+     * <p>
+     * Values belong into {@linkplain #parameter parameters}, never into the text of the statement.
+     *
+     * @param hql a {@code select} statement with named parameters; without a {@code select} clause, it
+     *            selects its entity
+     * @throws IllegalArgumentException if the statement is not valid
+     * @throws IllegalStateException if something was added to the query before
+     */
+    ProjectionContext hqlQuery(String hql);
+
+    /**
+     * Uses native SQL. Cannot be combined with HQL or the Criteria API.
+     *
+     * @param sql a {@code select} statement without a trailing semicolon
+     */
+    NativeProjection nativeQuery(String sql);
+
+    /**
+     * Sets the named parameter {@code :name} of an HQL or SQL statement, or one created with
+     * {@code criteriaBuilder().parameter(type, name)}, for the page and for the total.
+     *
+     * @param value the value, or a collection for an {@code in} condition
+     */
+    ProjectionContext parameter(String name, Object value);
 
     // ------------------------------------------------------------------ roots, joins, paths
 
@@ -88,8 +143,10 @@ public interface ProjectionContext extends ExecutionContext {
     ProjectionContext select(String name, Expression<?> expression);
 
     /**
-     * Like {@link #select(String, Expression)}, for an aggregate such as {@code cb.count(book)}: filters
-     * on it become part of the {@code HAVING} clause.
+     * Like {@link #select(String, Expression)}, and states that the expression is an aggregate, so that
+     * filters on it become part of the {@code HAVING} clause. Aggregates known to Hibernate, such as
+     * {@code cb.count(book)}, are recognized by {@code select} too; those of the database, called with
+     * {@code cb.function(...)}, are not.
      */
     ProjectionContext aggregate(String name, Expression<?> expression);
 
@@ -126,12 +183,8 @@ public interface ProjectionContext extends ExecutionContext {
     // ------------------------------------------------------------------ execution
 
     /**
-     * Uses native SQL instead of the Criteria API. Cannot be combined with roots and selections.
-     *
-     * @param sql a {@code select} statement without a trailing semicolon
+     * Sets options of the query that reads the page, such as a timeout, a fetch size or a comment. Values
+     * of parameters are set with {@link #parameter}, because the total needs them too.
      */
-    NativeProjection nativeQuery(String sql);
-
-    /** Sets options of the query that reads the page, such as a timeout, a fetch size or a comment. */
     ProjectionContext customize(Consumer<? super SelectionQuery<Tuple>> customizer);
 }

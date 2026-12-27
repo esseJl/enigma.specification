@@ -19,7 +19,7 @@ import java.util.concurrent.ConcurrentMap;
 
 /**
  * Validates a {@link HierarchyGrouping} against the JPA metamodel (once per owner entity and
- * grouping) and prepares the per-query {@link HierarchyGroupingQuery}.
+ * tree) and prepares the per-query {@link HierarchyGroupingQuery}.
  * <p>
  * A grouping that does not fit the model (unknown attribute, {@code nodes} not ending in a to-many
  * association of entities, {@code parent} not a to-one self reference, {@code label} not a String,
@@ -52,7 +52,7 @@ final class HierarchyGroupingSupport {
 
     ResolvedHierarchy resolve(HierarchyGrouping grouping, Class<?> ownerClass) {
         Objects.requireNonNull(ownerClass, "ownerClass must not be null");
-        Key key = new Key(ownerClass, grouping);
+        Key key = new Key(ownerClass, grouping.nodes(), grouping.parent(), grouping.label());
         ResolvedHierarchy cached = cache.get(key);
         if (cached != null) {
             return cached;
@@ -144,7 +144,8 @@ final class HierarchyGroupingSupport {
         return new IllegalStateException("Invalid " + grouping + ": " + reason);
     }
 
-    private record Key(Class<?> owner, HierarchyGrouping grouping) {
+    /** Depth and direction are left out: they do not matter to the model, and may differ per request. */
+    private record Key(Class<?> owner, String nodes, String parent, String label) {
     }
 
     /** Metamodel facts the query needs; immutable. */

@@ -15,7 +15,7 @@ import java.util.Objects;
  * An execution calls the methods once each, in this order and on one thread, in one transaction:
  * <ol>
  *   <li>{@link #filter}: inspect the filters of the request; rename, change or disable them.</li>
- *   <li>{@link #project}: build the query with Hibernate's Criteria API or with native SQL.</li>
+ *   <li>{@link #project}: build the query with Hibernate's Criteria API, with HQL or with native SQL.</li>
  *   <li>{@link #mapAll}, which calls {@link #map} for every row, and {@link #respond}.</li>
  * </ol>
  * <pre>{@code
@@ -32,7 +32,7 @@ import java.util.Objects;
  *         var publisher = query.join("b.publisher", "p");
  *         var books = cb.count(book);
  *         query.select("publisher", publisher.get("name"));
- *         query.aggregate("books", books);
+ *         query.select("books", books);
  *         query.groupBy(publisher.get("name"));
  *         query.disabledFilters().value("minBooks", Long.class)
  *                 .ifPresent(min -> query.having(cb.ge(books, min)));
@@ -59,7 +59,7 @@ public interface QueryLifecycle<D, R> {
     default void filter(FilterContext filters) {
     }
 
-    /** Stage 2. Must define at least one root, or a native query. */
+    /** Stage 2. Must define at least one root, an HQL query or a native query. */
     void project(ProjectionContext query);
 
     /**

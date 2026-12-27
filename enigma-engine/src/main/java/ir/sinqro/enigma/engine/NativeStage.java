@@ -42,17 +42,20 @@ final class NativeStage implements NativeProjection {
     private final Runnable requireOpen;
 
     private final Map<String, Class<?>> columns = new LinkedHashMap<>();
-    private final Map<String, Object> parameters = new LinkedHashMap<>();
+    private final Map<String, Object> parameters;
     private final Map<String, String> orders = new LinkedHashMap<>();
     private final List<String> key = new ArrayList<>();
     private final List<Class<?>> entities = new ArrayList<>();
     private int generated;
 
-    NativeStage(String sql, Session session, ValueConverter values, Runnable requireOpen) {
+    /** @param parameters shared with the context that this stage belongs to */
+    NativeStage(String sql, Map<String, Object> parameters, Session session, ValueConverter values,
+                Runnable requireOpen) {
         if (sql == null || sql.isBlank()) {
             throw new IllegalArgumentException("sql must not be blank");
         }
         this.sql = sql;
+        this.parameters = parameters;
         this.session = session;
         this.values = values;
         this.requireOpen = requireOpen;
@@ -76,11 +79,15 @@ final class NativeStage implements NativeProjection {
     @Override
     public NativeProjection parameter(String name, Object value) {
         requireOpen.run();
-        if (name == null || name.startsWith(PARAMETER)) {
+        parameters.put(requireParameterName(name), value);
+        return this;
+    }
+
+    static String requireParameterName(String name) {
+        if (name == null || name.isBlank() || name.startsWith(PARAMETER)) {
             throw new IllegalArgumentException("Not a valid parameter name: '" + name + "'");
         }
-        parameters.put(name, value);
-        return this;
+        return name;
     }
 
     @Override

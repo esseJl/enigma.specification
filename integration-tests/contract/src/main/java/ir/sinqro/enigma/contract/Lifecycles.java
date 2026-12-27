@@ -1,6 +1,8 @@
-package ir.sinqro.enigma.sample;
+package ir.sinqro.enigma.contract;
 
+import ir.sinqro.enigma.contract.Dtos.BookStats;
 import ir.sinqro.enigma.contract.Dtos.CategoryStats;
+import ir.sinqro.enigma.contract.Dtos.NamedThing;
 import ir.sinqro.enigma.contract.Dtos.PublisherStats;
 import ir.sinqro.enigma.contract.Dtos.StatsReport;
 import ir.sinqro.enigma.contract.Library.Book;
@@ -17,23 +19,19 @@ import jakarta.persistence.Tuple;
 import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
-import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
-/**
- * The query lifecycles of the sample. They are written once per sample, because the Criteria API of
- * Hibernate ORM 7 and 8 is source compatible, but not binary compatible.
- */
-final class Lifecycles {
+/** The query lifecycles: one for every way to write a query. They have no state, so one instance of each is enough. */
+public final class Lifecycles {
 
     private Lifecycles() {
     }
 
     /** Criteria API: joins, a sub-query, groups, aggregates and a response of its own. */
-    @Component
-    static class PublisherStatistics implements QueryLifecycle<PublisherStats, StatsReport> {
+    public static class PublisherStatistics implements QueryLifecycle<PublisherStats, StatsReport> {
 
         @Override
         public void filter(FilterContext filters) {
@@ -84,8 +82,7 @@ final class Lifecycles {
     }
 
     /** Native SQL: a recursive query, which counts the books of a category and of all categories below it. */
-    @Component
-    static class CategoryStatistics implements PageQueryLifecycle<CategoryStats> {
+    public static class CategoryStatistics implements PageQueryLifecycle<CategoryStats> {
 
         @Override
         public void filter(FilterContext filters) {
@@ -117,6 +114,52 @@ final class Lifecycles {
         @Override
         public CategoryStats map(Tuple row) {
             return new CategoryStats(row.get(0, Long.class), row.get(1, String.class), row.get(2, Long.class));
+        }
+    }
+
+    /** HQL with parameters, extended by code. */
+    public static class BookStatistics implements PageQueryLifecycle<BookStats> {
+
+        @Override
+        public void filter(FilterContext filters) {
+            filters.rename("category", "b.categories.name");
+            filters.disable("currency").disable("publishedAfter");
+        }
+
+        @Override
+        public void project(ProjectionContext query) {
+            query.hqlQuery("""
+                            select b.id as id, b.title as title, p.name as publisher, count(c) as categories
+                              from Book b left join b.publisher p left join b.categories c
+                             where b.price.currency = :currency
+                             group by b.id, b.title, p.name""")
+                    .parameter("currency", query.disabledFilters().value("currency", String.class).orElse("EUR"));
+            query.disabledFilters().value("publishedAfter", LocalDate.class).ifPresent(date ->
+                    query.where(query.criteriaBuilder().greaterThan(query.path("b.published"), date)));
+            query.orderBy(Sort.desc("categories"));
+        }
+
+        @Override
+        public BookStats map(Tuple row) {
+            return new BookStats(row.get(0, Long.class), row.get(1, String.class), row.get("publisher", String.class),
+                    row.get("categories", Long.class));
+        }
+    }
+
+    /** HQL with a set operation, whose result is filtered, sorted and paged. */
+    public static class Names implements PageQueryLifecycle<NamedThing> {
+
+        @Override
+        public void project(ProjectionContext query) {
+            query.hqlQuery("""
+                    select c.name as name, 'category' as kind from Category c where c.disabledAt is null
+                    union all
+                    select p.name as name, 'publisher' as kind from Publisher p""");
+        }
+
+        @Override
+        public NamedThing map(Tuple row) {
+            return new NamedThing(row.get("name", String.class), row.get("kind", String.class));
         }
     }
 }

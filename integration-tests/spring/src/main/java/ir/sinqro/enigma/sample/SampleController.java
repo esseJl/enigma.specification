@@ -1,13 +1,16 @@
 package ir.sinqro.enigma.sample;
 
 import ir.sinqro.enigma.contract.Dtos.BookDto;
+import ir.sinqro.enigma.contract.Dtos.BookStats;
 import ir.sinqro.enigma.contract.Dtos.CategoryDto;
 import ir.sinqro.enigma.contract.Dtos.CategoryStats;
 import ir.sinqro.enigma.contract.Dtos.CopyDto;
 import ir.sinqro.enigma.contract.Dtos.GroupedBookDto;
+import ir.sinqro.enigma.contract.Dtos.NamedThing;
 import ir.sinqro.enigma.contract.Dtos.StatsReport;
 import ir.sinqro.enigma.contract.Dtos.TitleDto;
 import ir.sinqro.enigma.contract.Library.Book;
+import ir.sinqro.enigma.contract.Lifecycles;
 import ir.sinqro.enigma.exception.QueryRuleException;
 import ir.sinqro.enigma.model.PageResponse;
 import ir.sinqro.enigma.model.QueryRequest;
@@ -30,22 +33,16 @@ class SampleController {
     private final SampleApplication.CategoryService categories;
     private final SampleApplication.CopyService copies;
     private final QueryLifecycleExecutor executor;
-    private final Lifecycles.PublisherStatistics publisherStatistics;
-    private final Lifecycles.CategoryStatistics categoryStatistics;
 
     SampleController(SampleApplication.BookService books, SampleApplication.AvailableBookService available,
                      SampleApplication.GroupedBookService grouped, SampleApplication.CategoryService categories,
-                     SampleApplication.CopyService copies, QueryLifecycleExecutor executor,
-                     Lifecycles.PublisherStatistics publisherStatistics,
-                     Lifecycles.CategoryStatistics categoryStatistics) {
+                     SampleApplication.CopyService copies, QueryLifecycleExecutor executor) {
         this.books = books;
         this.available = available;
         this.grouped = grouped;
         this.categories = categories;
         this.copies = copies;
         this.executor = executor;
-        this.publisherStatistics = publisherStatistics;
-        this.categoryStatistics = categoryStatistics;
     }
 
     @PostMapping("/books")
@@ -92,12 +89,22 @@ class SampleController {
 
     @PostMapping("/publisher-statistics")
     StatsReport publisherStatistics(@RequestBody QueryRequest request) {
-        return executor.execute(request, publisherStatistics);
+        return executor.execute(request, new Lifecycles.PublisherStatistics());
     }
 
     @PostMapping("/category-statistics")
     PageResponse<CategoryStats> categoryStatistics(@RequestBody QueryRequest request) {
-        return executor.execute(request, categoryStatistics);
+        return executor.execute(request, new Lifecycles.CategoryStatistics());
+    }
+
+    @PostMapping("/book-statistics")
+    PageResponse<BookStats> bookStatistics(@RequestBody QueryRequest request) {
+        return executor.execute(request, new Lifecycles.BookStatistics());
+    }
+
+    @PostMapping("/names")
+    PageResponse<NamedThing> names(@RequestBody QueryRequest request) {
+        return executor.execute(request, new Lifecycles.Names());
     }
 
     @ExceptionHandler

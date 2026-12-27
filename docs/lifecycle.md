@@ -1,9 +1,9 @@
 # Query lifecycles
 
 A [`QueryService`](usage.md) covers queries that a DTO can describe. For everything else, such as reports,
-aggregates, sub-queries or native SQL, implement `QueryLifecycle`. You write the query with Hibernate's
-Criteria API; Enigma still applies the filters, the order and the page of the request, counts the total and
-manages the execution.
+aggregates or sub-queries, implement `QueryLifecycle`. You write the query with Hibernate's
+[Criteria API](#stage-2-the-query), with [HQL](#hql) or with [native SQL](#native-sql); Enigma still applies the
+filters, the order and the page of the request, counts the total and manages the execution.
 
 ```java
 public interface QueryLifecycle<D, R> {
@@ -102,6 +102,14 @@ you renamed a field to it or permitted its path.
 
 ## Stage 2: the query
 
+Choose one way per query:
+
+| Way | Start with | Good for |
+|---|---|---|
+| Criteria API | `from(Book.class, "b")` | Queries whose structure depends on the request |
+| HQL | `hqlQuery("select … from Book b …")` | Queries that are easier to read as text; code can still extend them |
+| Native SQL | `nativeQuery("select … from book …")` | Features of the database that Hibernate does not offer |
+
 `ProjectionContext` has shortcuts for the usual steps. They write into `criteriaQuery()`, a
 `JpaCriteriaQuery<Tuple>`, so you can use it and `criteriaBuilder()` directly at any point: sub-queries, window
 functions, common table expressions, set-returning functions and everything else Hibernate offers.
@@ -115,6 +123,7 @@ functions, common table expressions, set-returning functions and everything else
 | Select | `select(…)`, `select("name", expression)`, `aggregate("books", cb.count(book))` |
 | Restrict | `where(predicate)`, `where(Filters.eq("p.city", "Paris"))`, `having(…)` |
 | Group, order | `groupBy(…)`, `orderBy(Sort.desc("books"))`, `orderBy(cb.desc(…))` |
+| Set the value of a parameter | `parameter("tenant", tenant)`, for `cb.parameter(String.class, "tenant")` |
 | Set a timeout, fetch size or comment | `customize(q -> q.setTimeout(5))` |
 
 A path starts at an alias if its first segment is one, otherwise at the first root. To-one associations on the
@@ -122,8 +131,16 @@ way are joined with `LEFT JOIN`, once each.
 
 Things to know:
 
-- **Select aggregates with `aggregate`,** not `select`. That is how Enigma knows that a filter on them belongs in
-  `HAVING`.
+- **Filters on aggregates** become part of `HAVING`. Aggregates known to Hibernate, such as `cb.count(book)`, are
+  recognized. Select those of the database, called with `cb.function(…)`, with `aggregate` instead of `select`.
+- **Window functions** can be selected and sorted by, but not filtered, because SQL has no clause for that. Write
+  the query as a derived table, or in native SQL, to filter by them.
+- **Paths without a join:** in the Criteria API and in HQL, `book.get("publisher").get("name")` or
+  `b.publisher.name` is an *inner* join, so books without a publisher disappear. `path("publisher.name")` and
+  `join("b.publisher", "p", JoinType.LEFT)` keep them.
+- **Collections cannot be fetched** together with a page: the database would repeat the row of the owner for each
+  element. Read them for the entities of the page, for example in `mapAll` or with `@BatchSize`. Associations to
+  one entity can be fetched.
 - **A filter through a to-many association** selects the entities of which any element matches, as in a simple
   query, and does not touch your joins. To restrict the joined rows themselves, rename the field to the alias of
   the join: `join("lines", "l")` and `rename("product", "l.product")`.
@@ -133,6 +150,50 @@ Things to know:
 - **The order is always completed** so that it is unique and pages do not overlap: by the groups, by the
   selection of a `distinct` query, or by the ids of the roots and of joined collections.
 - **The total** is counted with a query derived from yours, and only if it does not follow from the page.
+
+### HQL
+
+```java
+@Override
+public void filter(FilterContext filters) {
+    filters.rename("category", "b.categories.name");     // aliases of the statement can be used in paths
+    filters.disable("currency").disable("publishedAfter");
+}
+
+@Override
+public void project(ProjectionContext query) {
+    query.hqlQuery("""
+                    select b.id as id, b.title as title, p.name as publisher, count(c) as categories
+                      from Book b left join b.publisher p left join b.categories c
+                     where b.price.currency = :currency
+                     group by b.id, b.title, p.name""")
+            .parameter("currency", query.disabledFilters().value("currency", String.class).orElse("EUR"));
+
+    // Optional: go on in code.
+    query.disabledFilters().value("publishedAfter", LocalDate.class).ifPresent(date ->
+            query.where(query.criteriaBuilder().greaterThan(query.path("b.published"), date)));
+    query.orderBy(Sort.desc("categories"));
+}
+```
+
+Hibernate translates the statement into the same query model that the Criteria API uses, so nothing is pasted
+into its text. Filters of the client are added to its `where` or `having` clause, an `order by` of the statement
+follows the order of the client, and every method of `ProjectionContext` can add to it: joins, conditions, groups,
+selected values.
+
+- **Give an alias to everything you select** (`as publisher`). It is the name under which the client can filter and
+  sort, and under which the tuple can be read.
+- **Values belong in parameters.** Set `:name` with `parameter(name, value)`; a collection fits `in :names`.
+  Positional parameters such as `?1` are not supported. Never put a value of a request into the text.
+- **Set operations and limits:** a statement with `union`, `intersect` or `except`, or with its own `limit`,
+  `offset` or `fetch`, becomes a derived table, and the request applies to its result. Everything it selects needs
+  an alias then, and its aliases cannot be used in paths.
+- **The order of a set operation** needs parentheses: `(select … union select …) order by name`. Without them HQL
+  assigns the order to the last query, where it would have no effect; Enigma rejects that.
+- **Mistakes in the statement** raise an `IllegalArgumentException` when the query is executed, not the
+  `QueryRuleException` for errors of the client. Do not send its message to clients.
+- **Common table expressions** (`with …`) work. On H2, Hibernate cannot combine them with a derived table, so a
+  `with` in a statement that also has a limit or a set operation may fail there; PostgreSQL has no such restriction.
 
 ### Native SQL
 
