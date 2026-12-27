@@ -21,11 +21,9 @@ import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Order;
-import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Selection;
-import jakarta.persistence.criteria.Subquery;
 
 import java.time.Clock;
 import java.util.ArrayList;
@@ -71,6 +69,7 @@ public final class QueryEngine {
     private final QuerySettings settings;
     private final PathResolver paths;
     private final PredicateBuilder predicates;
+    private final CollectionSubqueries subqueries;
     private final CollectionProjectionLoader collections;
     private final HierarchyGroupingSupport groupings;
 
@@ -91,7 +90,8 @@ public final class QueryEngine {
         Objects.requireNonNull(values, "values must not be null");
         Objects.requireNonNull(clock, "clock must not be null");
         this.paths = new PathResolver(em);
-        this.predicates = new PredicateBuilder(registry, paths, values, settings);
+        this.predicates = new PredicateBuilder(registry, paths, new ComparisonBuilder(values), settings);
+        this.subqueries = new CollectionSubqueries(paths, settings);
         this.collections = new CollectionProjectionLoader(em, paths, values, settings, clock);
         this.groupings = new HierarchyGroupingSupport(em);
     }
@@ -218,18 +218,13 @@ public final class QueryEngine {
     }
 
     private static <R> List<R> fetch(TypedQuery<R> query, PageRequest page) {
-        long offset = (long) page.page() * page.size();
-        if (offset > Integer.MAX_VALUE) {
-            throw new QueryRuleException("Requested page is out of range (offset " + offset + ")");
-        }
-        return query.setFirstResult((int) offset).setMaxResults(page.size()).getResultList();
+        return query.setFirstResult(Paging.offset(page)).setMaxResults(page.size()).getResultList();
     }
 
     /** Skips the count query when the page itself shows where the result ends. */
     private long total(Criteria criteria, int rows, Class<?> entityClass, boolean rowsRepeat) {
-        PageRequest page = criteria.page();
-        if (!rowsRepeat && rows < page.size() && (rows > 0 || page.page() == 0)) {
-            return (long) page.page() * page.size() + rows;
+        if (!rowsRepeat && Paging.isLastPage(criteria.page(), rows)) {
+            return Paging.totalOfLastPage(criteria.page(), rows);
         }
         CriteriaBuilder cb = em.getCriteriaBuilder();
         CriteriaQuery<Long> count = cb.createQuery(Long.class);
@@ -296,27 +291,7 @@ public final class QueryEngine {
             if (!crossesCollection) {
                 return filters(root, cb);
             }
-            Class<?> entityClass = metadata.entityType();
-            Optional<String> id = paths.idAttribute(entityClass);
-            if (id.isPresent()) {
-                return matchingIds(root, query, cb, entityClass, id.get());
-            }
-            Subquery<Integer> matching = query.subquery(Integer.class);
-            Root<?> candidate = matching.from(entityClass);
-            matching.select(cb.literal(1));
-            matching.where(cb.equal(candidate, root), filters(candidate, cb));
-            return cb.exists(matching);
-        }
-
-        // The sub-query needs the real id type: Hibernate rejects "Long IN (select Object)".
-        @SuppressWarnings({"unchecked", "rawtypes"})
-        private Predicate matchingIds(Root<?> root, CommonAbstractCriteria query, CriteriaBuilder cb,
-                                      Class<?> entityClass, String id) {
-            Subquery<Object> ids = query.subquery((Class) paths.idType(entityClass));
-            Root<?> candidate = ids.from(entityClass);
-            ids.select(candidate.get(id));
-            ids.where(filters(candidate, cb));
-            return root.get(id).in(ids);
+            return subqueries.matching(root, metadata.entityType(), query, cb, candidate -> filters(candidate, cb));
         }
 
         /** Both filters share their joins, so conditions on one association refer to the same row. */
@@ -350,7 +325,7 @@ public final class QueryEngine {
                     throw new QueryRuleException(
                             "Sorting by a to-many field cannot be combined with hierarchy grouping");
                 } else {
-                    key = extremeValue(root, query, cb, path, direction);
+                    key = subqueries.extremeValue(root, metadata.entityType(), query, cb, path, direction);
                 }
                 orders.add(direction == SortDirection.ASC ? cb.asc(key) : cb.desc(key));
             });
@@ -359,27 +334,6 @@ public final class QueryEngine {
                 orders.add(cb.asc(root.get(id.get())));
             }
             return orders;
-        }
-
-        @SuppressWarnings({"unchecked", "rawtypes"})
-        private Expression<?> extremeValue(Root<?> root, CommonAbstractCriteria query, CriteriaBuilder cb,
-                                           String path, SortDirection direction) {
-            Class<?> entityClass = metadata.entityType();
-            // The result type of a sub-query is fixed at creation, so the type is looked up first.
-            Class<?> valueType = Types.wrap(paths.resolve(em.getCriteriaBuilder().createQuery().from(entityClass),
-                    path, new JoinContext(settings.maxJoins())).getJavaType());
-            if (!Comparable.class.isAssignableFrom(valueType)) {
-                throw new QueryRuleException("Cannot sort by '" + path + "': its values have no order");
-            }
-            Subquery sub = query.subquery((Class) valueType);
-            Root<?> owner = sub.from(entityClass);
-            Expression value = paths.resolve(owner, path, new JoinContext(settings.maxJoins()));
-            sub.select(direction == SortDirection.ASC ? cb.least(value) : cb.greatest(value));
-            Optional<String> id = paths.idAttribute(entityClass);
-            sub.where(id.isPresent()
-                    ? cb.equal(owner.get(id.get()), root.get(id.get()))
-                    : cb.equal(owner, root));
-            return sub;
         }
 
         /** Entity path to direction; the first mention of a path wins, repeating it has no effect. */

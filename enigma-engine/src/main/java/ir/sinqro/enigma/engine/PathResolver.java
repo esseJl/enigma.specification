@@ -10,6 +10,7 @@ import jakarta.persistence.metamodel.EntityType;
 import jakarta.persistence.metamodel.ManagedType;
 import jakarta.persistence.metamodel.SingularAttribute;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -78,6 +79,20 @@ final class PathResolver {
         return cached;
     }
 
+    /** Names of all id attributes, in alphabetical order; empty if {@code type} is no entity. */
+    List<String> idAttributes(Class<?> type) {
+        Optional<String> single = idAttribute(type);
+        if (single.isPresent()) {
+            return List.of(single.get());
+        }
+        EntityType<?> entity = entityOrNull(type);
+        if (entity == null) {
+            return List.of();
+        }
+        return entity.getSingularAttributes().stream().filter(SingularAttribute::isId)
+                .<String>map(Attribute::getName).sorted().toList();
+    }
+
     Class<?> idType(Class<?> entityClass) {
         return Types.wrap(entityManager.getMetamodel().entity(entityClass).getIdType().getJavaType());
     }
@@ -104,6 +119,9 @@ final class PathResolver {
     }
 
     private EntityType<?> entityOrNull(Class<?> type) {
+        if (type == null) {
+            return null;
+        }
         try {
             return entityManager.getMetamodel().entity(type);
         } catch (IllegalArgumentException notAnEntity) {
@@ -111,7 +129,11 @@ final class PathResolver {
         }
     }
 
+    /** {@code type} is {@code null} for a derived table. */
     private Attribute<?, ?> attributeOrNull(Class<?> type, String name) {
+        if (type == null) {
+            return null;
+        }
         try {
             ManagedType<?> managed = entityManager.getMetamodel().managedType(type);
             return managed.getAttribute(name);

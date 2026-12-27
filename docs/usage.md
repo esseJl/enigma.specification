@@ -80,7 +80,7 @@ A **filter** is a tree of two node types:
 
 Text operators ignore case and need a `String` attribute. Values are converted to the type of the
 attribute: numbers, booleans, enums, UUIDs, `java.time` and `java.util.Date` types. Date-times without an
-offset are read in the zone configured with `enigma.timezone`.
+offset are read in the zone configured with the setting [`timezone`](#limits).
 
 In Java, build filters with `Filters`: `Filters.and(Filters.eq("title", "Snow"), Filters.gt("amount", 10))`.
 
@@ -88,14 +88,19 @@ In Java, build filters with `Filters`: `Filters.and(Filters.eq("title", "Snow"),
 declare is rejected, so clients cannot probe other attributes. If you query with the entity class as the
 result type, entity paths are the field names; do that only for trusted callers.
 
-A filter through a to-many association matches if any element matches. Each entity is returned and
-counted once. Sorting through a to-many association uses the smallest element for `ASC` and the greatest
+A filter through a to-many association matches if any element matches. That includes `NOT`: "not
+`tags` = `gift`" selects entities with any other tag. Each entity is returned and counted once. Sorting through a to-many association uses the smallest element for `ASC` and the greatest
 for `DESC`. Every query is finally ordered by the id, so rows do not move between pages.
 
 ### Errors
 
 A request that is not allowed or cannot be understood raises `QueryRuleException`, which extends
 `IllegalArgumentException`. Its message is written for the client. Map it to status 400.
+
+## Queries of your own
+
+If a DTO cannot describe the query, write a [query lifecycle](lifecycle.md). Requests keep the format described
+here.
 
 ## Restricting every query
 
@@ -131,18 +136,21 @@ parent and label attributes.
 Requests come from clients, so their cost is bounded. A request over a limit fails with
 `QueryRuleException`.
 
+The keys start with `enigma.` in Spring and with `quarkus.enigma.` in Quarkus, for example
+`enigma.spec.max-in-size` and `quarkus.enigma.spec.max-in-size`.
+
 | Key | Default | Bounds |
 |---|---|---|
-| `enigma.timezone` | `UTC` | Zone of date-times without an offset |
-| `enigma.spec.max-filter-depth` | 32 | Nesting of a filter |
-| `enigma.spec.max-filter-nodes` | 1000 | Nodes of a filter |
-| `enigma.spec.max-sort-fields` | 20 | Sort fields |
-| `enigma.spec.max-joins` | 30 | Joins per query |
-| `enigma.spec.max-in-size` | 500 | Values of `IN` |
-| `enigma.spec.collection-batch-size` | 500 | Parent ids per collection query |
-| `enigma.spec.max-collection-rows` | 10000 | Rows read for collections, per request |
-| `enigma.spec.max-collection-depth` | 32 | Nested collection levels |
-| `enigma.spec.max-collection-elements` | 50000 | Element DTOs created, per request |
+| `timezone` | `UTC` | Zone of date-times without an offset |
+| `spec.max-filter-depth` | 32 | Nesting of a filter |
+| `spec.max-filter-nodes` | 1000 | Nodes of a filter |
+| `spec.max-sort-fields` | 20 | Sort fields |
+| `spec.max-joins` | 30 | Joins per query |
+| `spec.max-in-size` | 500 | Values of `IN` |
+| `spec.collection-batch-size` | 500 | Parent ids per collection query |
+| `spec.max-collection-rows` | 10000 | Rows read for collections, per request |
+| `spec.max-collection-depth` | 32 | Nested collection levels |
+| `spec.max-collection-elements` | 50000 | Element DTOs created, per request |
 
 ## Thread safety
 

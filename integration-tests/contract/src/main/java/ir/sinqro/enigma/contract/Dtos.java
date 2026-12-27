@@ -86,4 +86,22 @@ public final class Dtos {
     @DtoMapper(Copy.class)
     public record CopyDto(String shelf, int slot, List<CategoryRef> labels) {
     }
+
+    // ------------------------------------------------------------------ results of query lifecycles
+
+    public record PublisherStats(String publisher, long books, BigDecimal revenue, String firstTitle) {
+    }
+
+    /** A response that is not a {@code PageResponse}. */
+    public record StatsReport(List<PublisherStats> publishers, long total, boolean more, List<String> notApplied) {
+    }
+
+    public record CategoryStats(Long id, String name, long books) {
+    }
+
+    public record BookStats(Long id, String title, String publisher, long categories) {
+    }
+
+    public record NamedThing(String name, String kind) {
+    }
 }

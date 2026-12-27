@@ -1,14 +1,20 @@
 package ir.sinqro.enigma.sample;
 
 import ir.sinqro.enigma.contract.Dtos.BookDto;
+import ir.sinqro.enigma.contract.Dtos.BookStats;
 import ir.sinqro.enigma.contract.Dtos.CategoryDto;
+import ir.sinqro.enigma.contract.Dtos.CategoryStats;
 import ir.sinqro.enigma.contract.Dtos.CopyDto;
 import ir.sinqro.enigma.contract.Dtos.GroupedBookDto;
+import ir.sinqro.enigma.contract.Dtos.NamedThing;
+import ir.sinqro.enigma.contract.Dtos.StatsReport;
 import ir.sinqro.enigma.contract.Dtos.TitleDto;
 import ir.sinqro.enigma.contract.Library.Book;
+import ir.sinqro.enigma.contract.Lifecycles;
 import ir.sinqro.enigma.exception.QueryRuleException;
 import ir.sinqro.enigma.model.PageResponse;
 import ir.sinqro.enigma.model.QueryRequest;
+import ir.sinqro.enigma.service.QueryLifecycleExecutor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -26,15 +32,17 @@ class SampleController {
     private final SampleApplication.GroupedBookService grouped;
     private final SampleApplication.CategoryService categories;
     private final SampleApplication.CopyService copies;
+    private final QueryLifecycleExecutor executor;
 
     SampleController(SampleApplication.BookService books, SampleApplication.AvailableBookService available,
                      SampleApplication.GroupedBookService grouped, SampleApplication.CategoryService categories,
-                     SampleApplication.CopyService copies) {
+                     SampleApplication.CopyService copies, QueryLifecycleExecutor executor) {
         this.books = books;
         this.available = available;
         this.grouped = grouped;
         this.categories = categories;
         this.copies = copies;
+        this.executor = executor;
     }
 
     @PostMapping("/books")
@@ -77,6 +85,26 @@ class SampleController {
     @PostMapping("/copies")
     PageResponse<CopyDto> copies(@RequestBody QueryRequest request) {
         return copies.query(request);
+    }
+
+    @PostMapping("/publisher-statistics")
+    StatsReport publisherStatistics(@RequestBody QueryRequest request) {
+        return executor.execute(request, new Lifecycles.PublisherStatistics());
+    }
+
+    @PostMapping("/category-statistics")
+    PageResponse<CategoryStats> categoryStatistics(@RequestBody QueryRequest request) {
+        return executor.execute(request, new Lifecycles.CategoryStatistics());
+    }
+
+    @PostMapping("/book-statistics")
+    PageResponse<BookStats> bookStatistics(@RequestBody QueryRequest request) {
+        return executor.execute(request, new Lifecycles.BookStatistics());
+    }
+
+    @PostMapping("/names")
+    PageResponse<NamedThing> names(@RequestBody QueryRequest request) {
+        return executor.execute(request, new Lifecycles.Names());
     }
 
     @ExceptionHandler

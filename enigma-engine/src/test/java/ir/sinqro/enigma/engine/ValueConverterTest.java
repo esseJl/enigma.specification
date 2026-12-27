@@ -115,8 +115,8 @@ class ValueConverterTest {
 
     @Test
     void userPatternsEscapeStrayBackslashes() {
-        assertThat(PredicateBuilder.userPattern("a%b_c")).isEqualTo("a%b_c");
-        assertThat(PredicateBuilder.userPattern("50\\%")).isEqualTo("50\\%");
-        assertThat(PredicateBuilder.userPattern("c:\\dir\\")).isEqualTo("c:\\\\dir\\\\");
+        assertThat(ComparisonBuilder.userPattern("a%b_c")).isEqualTo("a%b_c");
+        assertThat(ComparisonBuilder.userPattern("50\\%")).isEqualTo("50\\%");
+        assertThat(ComparisonBuilder.userPattern("c:\\dir\\")).isEqualTo("c:\\\\dir\\\\");
     }
 }

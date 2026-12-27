@@ -29,7 +29,7 @@ jobs:
           gpg-private-key: ${{ secrets.GPG_PRIVATE_KEY }}
       - name: Set the version from the tag
         run: |
-          echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?$' || { echo "Tag must look like v3.0.0"; exit 1; }
+          echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?$' || { echo "Tag must look like v3.1.0"; exit 1; }
           case "$TAG" in *-SNAPSHOT) echo "Snapshots are not released"; exit 1;; esac
           ./set-version.sh "${TAG#v}"
       - name: Build and test

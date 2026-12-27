@@ -6,13 +6,13 @@
     <parent>
         <groupId>ir.sinqro.enigma</groupId>
         <artifactId>enigma-parent</artifactId>
-        <version>3.0.0-SNAPSHOT</version>
+        <version>3.1.0</version>
     </parent>
 
     <artifactId>enigma-engine</artifactId>
     <name>Enigma Engine</name>
-    <description>Translates filters, sorts and projections into Jakarta Persistence criteria queries. Compiled against Jakarta
-        Persistence 3.2.</description>
+    <description>Translates filters, sorts and projections into criteria queries, and runs query lifecycles with Hibernate ORM.
+        Compiled against Hibernate ORM 7 and Jakarta Persistence 3.2.</description>
 
     <properties>
         <enigma.module-name>ir.sinqro.enigma.engine</enigma.module-name>
@@ -22,10 +22,17 @@
         <dependency>
             <groupId>jakarta.persistence</groupId>
             <artifactId>jakarta.persistence-api</artifactId>
+            <version>${jakarta.persistence.version}</version>
         </dependency>
         <dependency>
             <groupId>ir.sinqro.enigma</groupId>
             <artifactId>enigma-core</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.hibernate.orm</groupId>
+            <artifactId>hibernate-core</artifactId>
+            <version>${hibernate.version}</version>
         </dependency>
 
         <!-- Only orders the reactor: the tests are compiled with the processor. -->
@@ -37,11 +44,25 @@
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
+            <version>${junit.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.assertj</groupId>
             <artifactId>assertj-core</artifactId>
+            <version>${assertj.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <version>${h2.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <version>${postgresql.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>

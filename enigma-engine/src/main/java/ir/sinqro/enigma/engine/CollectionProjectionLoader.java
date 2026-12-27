@@ -291,7 +291,7 @@ final class CollectionProjectionLoader {
             used += rows;
             if (used > max) {
                 throw new QueryRuleException("Collection '" + field + "' exceeds the maximum of " + max
-                        + " child rows per request (enigma.spec.max-collection-rows). "
+                        + " child rows per request (setting spec.max-collection-rows). "
                         + "Request a smaller page or narrow the filter.");
             }
         }

@@ -13,8 +13,8 @@ import java.lang.annotation.*;
  * made of simple fields and further {@code @ProjectedCollection} fields.
  * <p>
  * Collections are loaded with one batched query per collection per page (never per row), inside
- * the caller's read transaction, and are bounded by
- * {@code enigma.spec.max-collection-rows}.
+ * the caller's read transaction, and are bounded by the
+ * setting {@code spec.max-collection-rows}.
  * <p>
  * <b>Recursive DTOs.</b> The element type may be the declaring DTO itself or any enclosing
  * element DTO, e.g. a category tree:

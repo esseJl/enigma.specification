@@ -1,5 +1,8 @@
 package ir.sinqro.enigma.model;
 
+import jakarta.data.page.Page;
+import jakarta.data.page.impl.PageRecord;
+
 import java.util.List;
 
 public record PageResponse<T>(List<T> result, long count, int page, int size, int totalPages) {
@@ -22,6 +25,11 @@ public record PageResponse<T>(List<T> result, long count, int page, int size, in
         int page = pageRequest.page();
         int totalPages = size == 0 ? 0 : (int) Math.ceil((double) totalElements / (double) size);
         return new PageResponse<>(content, totalElements, page, size, totalPages);
+    }
+
+    /** This page as a Jakarta Data {@link Page}, for code written against that specification. */
+    public Page<T> toJakartaData() {
+        return new PageRecord<>(jakarta.data.page.PageRequest.ofPage(page + 1L, size, true), result, count);
     }
 
     public boolean hasNext() {

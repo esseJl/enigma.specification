@@ -12,6 +12,7 @@ import java.util.List;
 @Recorder
 public class EnigmaRecorder {
 
+    /** @param metadata instances of the classes written by the annotation processor */
     public RuntimeValue<MetadataRegistry> registry(List<RuntimeValue<?>> metadata) {
         List<TypeMetadata<?>> types = new ArrayList<>(metadata.size());
         for (RuntimeValue<?> value : metadata) {

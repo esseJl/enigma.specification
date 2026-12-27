@@ -268,7 +268,7 @@ final class CollectionGraphAssembler {
                 }
                 if (++producedElements > maxElements) {
                     throw new QueryRuleException("Collection '" + cp.dtoField() + "' produces more than " + maxElements
-                            + " elements per request (enigma.spec.max-collection-elements). "
+                            + " elements per request (setting spec.max-collection-elements). "
                             + "Request a smaller page or narrow the filter.");
                 }
                 Map<String, Object> values = new HashMap<>(row.fields());
@@ -287,7 +287,7 @@ final class CollectionGraphAssembler {
 
     private QueryRuleException depthExceeded(CollectionPlan cp) {
         return new QueryRuleException("Collection '" + cp.dtoField() + "' is nested deeper than " + maxDepth
-                + " levels (enigma.spec.max-collection-depth). Increase the limit or narrow the query.");
+                + " levels (setting spec.max-collection-depth). Increase the limit or narrow the query.");
     }
 
     static Object emptyContainer(ContainerKind kind) {

@@ -26,8 +26,8 @@ import java.util.Objects;
  *     }
  * }
  * }</pre>
- * It offers the methods of the class of the same name in {@code enigma-spring-data-jpa}. The entity
- * is known from the DTO, so no repository is needed. Queries use the default persistence unit.
+ * The entity is known from the DTO, so no repository is needed. Queries use the default persistence
+ * unit.
  *
  * @param <T>  entity
  * @param <ID> id of the entity

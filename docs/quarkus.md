@@ -1,8 +1,11 @@
 # Quarkus
 
-Requires Quarkus 4.0 and Java 21 or later. Quarkus 4.0 contains Hibernate ORM 8, which implements a
-milestone of Jakarta Persistence 4. The extension therefore has the status *preview*, and a new Quarkus
-minor version may need a new version of Enigma. Quarkus 3 is not supported.
+Requires Quarkus 3.40, the current LTS release, and Java 17 or later.
+
+> **Quarkus 4 is not supported by this version.** Quarkus 4.0 contains a release candidate of Hibernate ORM 8,
+> which implements a milestone of Jakarta Persistence 4, and class files compiled for Hibernate ORM 7 do not run on
+> it. Support can return once both are final. Until then, applications on Quarkus 4.0 can stay on Enigma 3.0.0,
+> which has no query lifecycles.
 
 ## Setup
 
@@ -28,8 +31,9 @@ minor version may need a new version of Enigma. Quarkus 3 is not supported.
 </plugin>
 ```
 
-Add a JDBC driver extension and, for JSON, `quarkus-rest-jackson`. The Quarkus build fails if a
-`@DtoMapper` class was compiled without the processor.
+The extension is native to Quarkus: it uses ArC, Hibernate ORM, Narayana and SmallRye Config, and neither Spring
+nor the Spring compatibility extensions. Add a JDBC driver extension and, for JSON, `quarkus-rest-jackson`. The
+Quarkus build fails if a `@DtoMapper` class was compiled without the processor.
 
 ## A service
 
@@ -66,10 +70,30 @@ public class BookResource {
 }
 ```
 
+## A query lifecycle
+
+Inject `ir.sinqro.enigma.quarkus.QueryLifecycleExecutor` to run a [query lifecycle](lifecycle.md):
+
+```java
+@Path("/sales/search")
+public class SalesResource {
+    @Inject QueryLifecycleExecutor executor;
+    @Inject PublisherSalesQuery publisherSales;   // @ApplicationScoped, implements PageQueryLifecycle<PublisherSales>
+
+    @POST
+    public PageResponse<PublisherSales> search(QueryRequest request) {
+        return executor.execute(request, publisherSales);
+    }
+}
+```
+
+Transactions and the persistence unit are the same as for a service.
+
 ## Customizing
 
-The settings in [Usage](usage.md#limits) have the same names and are read at runtime. Declare a bean to
-replace a default:
+The settings in [Usage](usage.md#limits) start with `quarkus.enigma` and are read at runtime, for example
+`quarkus.enigma.spec.max-in-size=100`. The names of version 3.0.0, without `quarkus.`, still work where the new
+ones are not set. Declare a bean to replace a default:
 
 - `ResponseUtils`: the shape of `queryPageable`.
 - `ConversionStrategy`: conversion of attribute types that Enigma does not know.
@@ -77,9 +101,6 @@ replace a default:
 ## Native executables
 
 The extension registers what is needed for the metadata and for JSON.
-
-> The native executable has not been tested yet. The tests below exist and pass on the JVM.
-
 [enigma-quarkus/integration-tests](../enigma-quarkus/integration-tests)
 runs the same HTTP tests on the JVM and against the executable:
 
@@ -87,5 +108,5 @@ runs the same HTTP tests on the JVM and against the executable:
 mvn install                                          # in the root directory
 cd enigma-quarkus
 mvn install
-mvn verify -Dnative -pl integration-tests            # GRAALVM_HOME = Mandrel 25.0.4 or later
+mvn verify -Dnative -pl integration-tests            # GRAALVM_HOME = Mandrel or GraalVM 25
 ```

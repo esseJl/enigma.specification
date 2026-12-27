@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { java: 21, spring-boot: 4.1.1 }
+          - { java: 21, spring-boot: 4.1.4 }
           - { java: 25, spring-boot: 4.2.1 }
     steps:
       - uses: actions/checkout@v4
@@ -42,7 +42,7 @@ jobs:
           distribution: temurin
           java-version: 17
           cache: maven
-      - run: mvn -B -ntp verify
+      - run: ./build.sh
 
   postgresql:
     name: PostgreSQL
@@ -67,7 +67,7 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: maven
-      - run: mvn -B -ntp verify -pl enigma-spring-data-jpa -am -Dtest=QuerySemanticsIT -Dsurefire.failIfNoSpecifiedTests=false
+      - run: mvn -B -ntp verify -pl enigma-spring-boot-starter -am -Dtest='QuerySemanticsIT,*LifecycleTest' -Dsurefire.failIfNoSpecifiedTests=false
 
   native-spring:
     name: Native executable, Spring

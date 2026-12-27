@@ -13,11 +13,19 @@
 ## Every release
 
 1. Check that CI is green, including the native jobs.
-2. Move the entries of `CHANGELOG.md` from *Unreleased* to the new version, with its date.
-3. Create a GitHub release with a tag such as `v3.0.0`. The workflow *Release* builds and tests that version,
+2. Check that the POMs have the version to release (`./set-version.sh 3.1.0`) and that `CHANGELOG.md` and the
+   versions in `docs/spring.md` match it. Rehearse it as described below.
+3. Create a GitHub release with a tag such as `v3.1.0`. The workflow *Release* builds and tests that version,
    signs it and uploads two deployments: the Spring modules and the Quarkus extension.
 4. Look at both deployments in the [portal](https://central.sonatype.com/publishing/deployments) and publish
    them, the Spring modules first. A published version can never be changed or removed.
-5. Raise the snapshot version: `./set-version.sh 3.1.0-SNAPSHOT`.
+5. Set the version for further development with `./set-version.sh`.
 
-To rehearse without uploading: `mvn verify -Prelease -Dgpg.skip`.
+To rehearse without signing or uploading:
+
+```sh
+mvn install -Prelease -Dgpg.skip
+mvn verify -Prelease -Dgpg.skip -f enigma-quarkus/pom.xml
+```
+
+The profile `release` stops the build if the project or one of its dependencies has a snapshot version.

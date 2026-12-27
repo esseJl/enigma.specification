@@ -204,7 +204,128 @@ public abstract class EnigmaContract {
         assertThat(ids(post("available", request(filter("title", "EQ", "Same"), "")))).containsExactly(2);
     }
 
+    // ------------------------------------------------------------------ query lifecycles
+
+    @Test
+    void lifecyclesMapTuplesToDtosAndRespondAsTheyLike() {
+        JsonNode report = post("publisher-statistics", "{}");
+        assertThat(report.propertyNames()).containsExactlyInAnyOrder("publishers", "total", "more", "notApplied");
+        assertThat(report.get("total").asInt()).isEqualTo(2);
+        assertThat(report.get("more").asBoolean()).isFalse();
+        // Nashr: Snow 30, Same 20, Quanta 50.50; without publisher: Same 10, 100% proof_ 5
+        JsonNode nashr = report.at("/publishers/0");
+        assertThat(nashr.get("publisher").asString()).isEqualTo("Nashr");
+        assertThat(nashr.get("books").asInt()).isEqualTo(3);
+        assertThat(nashr.get("revenue").decimalValue()).isEqualByComparingTo("100.5");
+        assertThat(nashr.get("firstTitle").asString()).isEqualTo("Quanta");
+        assertThat(report.at("/publishers/1/publisher").isNull()).isTrue();
+        assertThat(report.at("/publishers/1/firstTitle").asString()).isEqualTo("100% proof_");
+    }
+
+    @Test
+    void lifecyclesApplyFiltersOfRowsGroupsAndToManyAssociations() {
+        assertThat(revenues(filter("name", "EQ", "Nashr"))).containsExactly("Nashr:3");
+        assertThat(revenues(filter("books", "LT", 3))).containsExactly("null:2");
+        // Any category matches, and a book counts once.
+        assertThat(revenues(filter("category", "EQ", "Crime"))).containsExactly("Nashr:2", "null:1");
+        assertThat(revenues(group("AND", filter("category", "EQ", "Crime"), filter("books", "GTE", 2))))
+                .containsExactly("Nashr:2");
+    }
+
+    @Test
+    void lifecyclesHandOverDisabledFilters() {
+        JsonNode report = post("publisher-statistics", filter("minRevenue", "EQ", "50"));
+        assertThat(texts(report.get("publishers"), "publisher")).containsExactly("Nashr");
+        assertThat(report.get("notApplied").valueStream().map(JsonNode::asString)).containsExactly("minRevenue");
+        assertThat(error("publisher-statistics", request(filter("minRevenue", "EQ", "x"), ""))).contains("minRevenue");
+    }
+
+    @Test
+    void lifecyclesRejectFieldsThatAreNotPartOfTheQuery() {
+        for (String field : List.of("p.contract", "publisher.contract", "title", "b.title", "unknown")) {
+            assertThat(error("publisher-statistics", request(filter(field, "EQ", "x"), ""))).contains(field);
+            assertThat(error("publisher-statistics",
+                    request(null, "{\"field\":\"" + field + "\",\"direction\":\"ASC\"}"))).contains(field);
+        }
+        assertThat(error("category-statistics", request(filter("parent_id", "EQ", 1), ""))).contains("parent_id");
+    }
+
+    @Test
+    void lifecyclesRunNativeSql() {
+        JsonNode page = post("category-statistics", "{\"filter\":" + filter("books", "GT", 0)
+                + ",\"sort\":[{\"field\":\"books\",\"direction\":\"DESC\"},{\"field\":\"name\",\"direction\":\"ASC\"}]"
+                + ",\"page\":{\"page\":0,\"size\":3}}");
+        // Crime 3, Fiction 3, Nordic 1, Physics 1, Science 1
+        assertThat(texts(page.get("result"), "name")).containsExactly("Crime", "Fiction", "Nordic");
+        assertThat(page.get("count").asInt()).isEqualTo(5);
+        assertThat(page.at("/result/1/books").asInt()).isEqualTo(3);
+
+        assertThat(post("category-statistics", group("AND", filter("currency", "EQ", "USD"), filter("books", "GT", 0)))
+                .get("count").asInt()).isZero();
+    }
+
+    @Test
+    void lifecyclesRunHql() {
+        // Snow 3 categories; Same, Same and Quanta 2; 100% proof_ none
+        JsonNode page = post("book-statistics", "{\"page\":{\"page\":0,\"size\":3}}");
+        assertThat(ids(page)).containsExactly(1, 2, 3);
+        assertThat(page.get("count").asInt()).isEqualTo(5);
+        assertThat(page.at("/result/0/publisher").asString()).isEqualTo("Nashr");
+        assertThat(page.at("/result/0/categories").asInt()).isEqualTo(3);
+        assertThat(page.at("/result/2/publisher").isNull()).isTrue();
+
+        assertThat(ids(post("book-statistics", request(group("AND", filter("categories", "GTE", 2),
+                filter("category", "EQ", "Fiction")), "{\"field\":\"title\",\"direction\":\"DESC\"}"))))
+                .containsExactly(1, 2, 3);
+        assertThat(ids(post("book-statistics", filter("publishedAfter", "EQ", "2005-01-01")))).containsExactly(4, 5);
+        assertThat(ids(post("book-statistics", filter("currency", "EQ", "USD' or '1'='1")))).isEmpty();
+        assertThat(error("book-statistics", request(filter("p.contract", "EQ", "secret"), ""))).contains("p.contract");
+        assertThat(error("book-statistics", request(filter("published", "EQ", "2001-01-01"), ""))).contains("published");
+    }
+
+    @Test
+    void lifecyclesRunSetOperationsOfHql() {
+        JsonNode page = post("names", "{\"filter\":" + filter("name", "CONTAINS", "n")
+                + ",\"sort\":[{\"field\":\"name\",\"direction\":\"DESC\"}],\"page\":{\"page\":0,\"size\":3}}");
+        // Science, Nordic, Nashr, Fiction
+        assertThat(texts(page.get("result"), "name")).containsExactly("Science", "Nordic", "Nashr");
+        assertThat(texts(page.get("result"), "kind")).containsExactly("category", "category", "publisher");
+        assertThat(page.get("count").asInt()).isEqualTo(4);
+        assertThat(error("names", request(filter("contract", "EQ", "secret"), ""))).contains("contract");
+    }
+
+    private List<String> revenues(String filter) {
+        return post("publisher-statistics", filter).get("publishers").valueStream()
+                .map(n -> (n.get("publisher").isNull() ? null : n.get("publisher").asString()) + ":"
+                        + n.get("books").asInt()).toList();
+    }
+
     // ------------------------------------------------------------------ concurrency
+
+    @Test
+    void lifecyclesDoNotShareStateBetweenRequests() {
+        List<CompletableFuture<String>> pending = new ArrayList<>();
+        List<String> expected = new ArrayList<>();
+        for (int i = 0; i < 300; i++) {
+            String body = switch (i % 3) {
+                case 0 -> request(filter("minRevenue", "EQ", 1 + i % 200), "");
+                case 1 -> request(filter("name", "EQ", "Nashr"), "");
+                default -> request(filter("books", "EQ", 2), "");
+            };
+            // The revenue is 100.50 for the publisher and 15 for the rest.
+            expected.add(switch (i % 3) {
+                case 0 -> 1 + i % 200 <= 15 ? "Nashr,null" : 1 + i % 200 <= 100 ? "Nashr" : "";
+                case 1 -> "Nashr";
+                default -> "null";
+            });
+            pending.add(HTTP.sendAsync(httpRequest("publisher-statistics", body), HttpResponse.BodyHandlers.ofString())
+                    .thenApply(r -> String.join(",", JSON.readTree(r.body()).get("publishers").valueStream()
+                            .map(n -> String.valueOf(n.get("publisher").asString("null"))).toList())));
+        }
+        for (int i = 0; i < pending.size(); i++) {
+            assertThat(pending.get(i).join()).as("request " + i).isEqualTo(expected.get(i));
+        }
+    }
 
     @Test
     void answersConcurrentRequestsIndependently() {
