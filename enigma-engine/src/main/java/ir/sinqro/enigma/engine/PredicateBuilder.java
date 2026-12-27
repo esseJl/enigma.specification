@@ -12,6 +12,7 @@ import jakarta.persistence.criteria.Predicate;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /** Translates filter trees to criteria predicates. Immutable and thread-safe. */
 final class PredicateBuilder {
@@ -19,37 +20,45 @@ final class PredicateBuilder {
     private final MetadataRegistry registry;
     private final PathResolver paths;
     private final ComparisonBuilder comparisons;
+    private final ExternalComparisons externalComparisons;
     private final QuerySettings settings;
 
     PredicateBuilder(MetadataRegistry registry, PathResolver paths, ComparisonBuilder comparisons,
-                     QuerySettings settings) {
+                     ExternalComparisons externalComparisons, QuerySettings settings) {
         this.registry = registry;
         this.paths = paths;
         this.comparisons = comparisons;
+        this.externalComparisons = externalComparisons;
         this.settings = settings;
     }
 
     /**
      * @param target class whose declared fields the filter may use, or {@code null} for a trusted
      *               filter written against entity paths
+     * @param external the external attributes that the filter uses, by name
      */
-    Predicate build(FilterNode filter, Class<?> target, From<?, ?> root, CriteriaBuilder cb, JoinContext joins) {
-        return new Run(target, root, cb, joins).node(filter, 0);
+    Predicate build(FilterNode filter, Class<?> target, Map<String, ExternalValues> external, From<?, ?> root,
+                    CriteriaBuilder cb, JoinContext joins) {
+        return new Run(target, external, root, cb, joins).node(filter, 0);
     }
 
     /** Whether evaluating the filter joins a to-many association. Also enforces the size limits. */
-    boolean crossesCollection(FilterNode filter, Class<?> target, Class<?> entityClass) {
-        return crossesCollection(filter, target, entityClass, 0, new int[]{settings.maxFilterNodes()});
+    boolean crossesCollection(FilterNode filter, Class<?> target, ExternalAttributes external, Class<?> entityClass) {
+        return crossesCollection(filter, target, external, entityClass, 0, new int[]{settings.maxFilterNodes()});
     }
 
-    private boolean crossesCollection(FilterNode node, Class<?> target, Class<?> entityClass, int depth, int[] budget) {
+    private boolean crossesCollection(FilterNode node, Class<?> target, ExternalAttributes external,
+                                      Class<?> entityClass, int depth, int[] budget) {
         checkLimits(depth, budget);
         if (node instanceof FilterPredicate predicate) {
+            if (external.find(predicate.field()) != null) {
+                return false;
+            }
             return paths.crossesCollection(entityClass, entityPath(predicate.field(), target));
         }
         boolean crosses = false;
         for (FilterNode child : ((FilterGroup) node).children()) {
-            crosses |= crossesCollection(child, target, entityClass, depth + 1, budget);
+            crosses |= crossesCollection(child, target, external, entityClass, depth + 1, budget);
         }
         return crosses;
     }
@@ -72,13 +81,16 @@ final class PredicateBuilder {
     /** State of one translation; confined to the calling thread. */
     private final class Run {
         private final Class<?> target;
+        private final Map<String, ExternalValues> external;
         private final From<?, ?> root;
         private final CriteriaBuilder cb;
         private final JoinContext joins;
         private final int[] budget = {settings.maxFilterNodes()};
 
-        Run(Class<?> target, From<?, ?> root, CriteriaBuilder cb, JoinContext joins) {
+        Run(Class<?> target, Map<String, ExternalValues> external, From<?, ?> root, CriteriaBuilder cb,
+            JoinContext joins) {
             this.target = target;
+            this.external = external;
             this.root = root;
             this.cb = cb;
             this.joins = joins;
@@ -105,6 +117,12 @@ final class PredicateBuilder {
         }
 
         private Predicate comparison(FilterPredicate predicate) {
+            ExternalValues values = external.get(predicate.field());
+            if (values != null) {
+                String key = paths.keyPath(values, root.getJavaType());
+                return externalComparisons.compare(predicate.field(), values, paths.resolve(root, key, joins),
+                        values.keyPath() != null, predicate.operator(), predicate.value(), cb);
+            }
             String entityPath = entityPath(predicate.field(), target);
             return comparisons.compare(predicate.field(), () -> paths.resolve(root, entityPath, joins),
                     predicate.operator(), predicate.value(), cb);

@@ -1,9 +1,12 @@
 package ir.sinqro.enigma.specification;
 
 import ir.sinqro.enigma.engine.QueryEngine;
+import ir.sinqro.enigma.external.ExternalAttribute;
 import ir.sinqro.enigma.model.QueryRequest;
 import org.springframework.data.jpa.domain.Specification;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -28,7 +31,16 @@ public final class SpecificationBuilder {
      * @param dtoOrEntity class that declares the fields the client may use
      */
     public <T> Specification<T> buildSpecification(QueryRequest request, Class<?> dtoOrEntity) {
-        QueryEngine.Criteria criteria = engine.criteria(request, null, dtoOrEntity);
+        return buildSpecification(request, dtoOrEntity, List.of());
+    }
+
+    /**
+     * @param external attributes that the request may use like fields; their values are read now, so build a new
+     *                 specification for every request
+     */
+    public <T> Specification<T> buildSpecification(QueryRequest request, Class<?> dtoOrEntity,
+                                                   Collection<? extends ExternalAttribute<?>> external) {
+        QueryEngine.Criteria criteria = engine.criteria(request, null, dtoOrEntity, external);
         return (root, query, cb) -> criteria.predicate(root, query, cb);
     }
 }

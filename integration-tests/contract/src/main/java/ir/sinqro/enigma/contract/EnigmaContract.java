@@ -75,6 +75,31 @@ public abstract class EnigmaContract {
         assertThat(error("books", request(filter("price.currency", "EQ", "EUR"), ""))).contains("price.currency");
     }
 
+    // ------------------------------------------------------------------ attributes that are not in the database
+
+    @Test
+    void filtersByExternalAttributes() {
+        assertThat(ids(post("desk", filter("lent", "EQ", true)))).containsExactly(2, 4);
+        assertThat(ids(post("desk", filter("lent", "EQ", false)))).containsExactly(1, 3, 5);
+        assertThat(ids(post("desk", filter("demand", "NEQ", "high")))).containsExactly(1, 3, 4);
+        assertThat(ids(post("desk", group("AND", filter("categories.name", "EQ", "Crime"),
+                group("NOT", filter("lent", "EQ", true)))))).contains(1).doesNotContain(2, 4);
+        assertThat(error("desk", request(filter("demand", "EQ", "none"), ""))).contains("demand");
+        assertThat(error("books", request(filter("lent", "EQ", true), ""))).contains("lent");
+    }
+
+    @Test
+    void sortsByExternalAttributes() {
+        List<Integer> all = new ArrayList<>();
+        for (int page = 0; page < 3; page++) {
+            JsonNode response = post("desk", "{\"sort\":[{\"field\":\"lent\",\"direction\":\"DESC\"},"
+                    + "{\"field\":\"demand\",\"direction\":\"DESC\"}],\"page\":{\"page\":" + page + ",\"size\":2}}");
+            assertThat(response.get("count").asInt()).isEqualTo(5);
+            all.addAll(ids(response));
+        }
+        assertThat(all).containsExactly(2, 4, 5, 1, 3);
+    }
+
     // ------------------------------------------------------------------ operators
 
     @Test

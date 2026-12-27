@@ -78,6 +78,7 @@ four. Everything else is rejected.
 | Not apply a condition | `disable("minRevenue")`, or `condition.setDisabled(true)`; the default is `false` |
 | Add a restriction the client cannot see | `add(Filters.eq("tenant.id", tenant))` |
 | Change the order or the page | `sort(…)`, `page(…)` |
+| Filter and sort by state kept in memory | `external(…)`, see [external attributes](external-attributes.md) |
 | Permit more fields | `allow("p.city")`, `allowFieldsOf(BookDto.class)` |
 
 A disabled condition is taken out of the tree, and a group that becomes empty disappears. It is not lost: the
@@ -95,6 +96,7 @@ or sort is applied if its field
 - was renamed by you,
 - is selected by the query, either under the name you gave it or as a path from the first root through to-one
   associations, such as `publisher.name`,
+- is an [external attribute](external-attributes.md) you declared,
 - was permitted with `allow` or `allowFieldsOf`.
 
 All others raise `QueryRuleException`, as does an attribute annotated with `@DisableSpecificationQuery`, unless

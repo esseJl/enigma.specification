@@ -27,16 +27,18 @@ public class SampleResource {
 
     private final Services.BookService books;
     private final Services.AvailableBookService available;
+    private final Services.DeskService desk;
     private final Services.GroupedBookService grouped;
     private final Services.CategoryService categories;
     private final Services.CopyService copies;
     private final QueryLifecycleExecutor executor;
 
-    SampleResource(Services.BookService books, Services.AvailableBookService available,
+    SampleResource(Services.BookService books, Services.AvailableBookService available, Services.DeskService desk,
                    Services.GroupedBookService grouped, Services.CategoryService categories,
                    Services.CopyService copies, QueryLifecycleExecutor executor) {
         this.books = books;
         this.available = available;
+        this.desk = desk;
         this.grouped = grouped;
         this.categories = categories;
         this.copies = copies;
@@ -73,6 +75,12 @@ public class SampleResource {
     @Path("available")
     public PageResponse<BookDto> available(QueryRequest request) {
         return available.query(request);
+    }
+
+    @POST
+    @Path("desk")
+    public PageResponse<BookDto> desk(QueryRequest request) {
+        return desk.query(request);
     }
 
     @POST

@@ -5,7 +5,7 @@
 
     <groupId>ir.sinqro.enigma</groupId>
     <artifactId>enigma-quarkus-parent</artifactId>
-    <version>3.1.0</version>
+    <version>3.2.0</version>
     <packaging>pom</packaging>
 
     <name>Enigma for Quarkus - Parent</name>
@@ -50,7 +50,7 @@
     <properties>
         <maven.compiler.release>17</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <project.build.outputTimestamp>2026-12-27T04:46:14Z</project.build.outputTimestamp>
+        <project.build.outputTimestamp>2026-12-27T06:27:34Z</project.build.outputTimestamp>
 
         <!-- The LTS release. Quarkus 4.0 comes with release candidates of Hibernate ORM 8. -->
         <quarkus.version>3.40.2.1</quarkus.version>

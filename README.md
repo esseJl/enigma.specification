@@ -73,6 +73,7 @@ public PageResponse<BookDto> list(@RequestBody QueryRequest request) {
 
 - [Usage](docs/usage.md): annotations, requests, operators, grouping, limits
 - [Query lifecycles](docs/lifecycle.md): your own queries, projections and responses
+- [Attributes that are not in the database](docs/external-attributes.md): filter and sort by state kept in memory
 - [Spring](docs/spring.md) and [Quarkus](docs/quarkus.md): setup, configuration, native images
 - [Migrating from 2.x](docs/migration-3.0.md) and [upgrading from 3.0](CHANGELOG.md#upgrading-from-300)
 - [Architecture](docs/architecture.md)

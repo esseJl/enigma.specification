@@ -29,16 +29,18 @@ class SampleController {
 
     private final SampleApplication.BookService books;
     private final SampleApplication.AvailableBookService available;
+    private final SampleApplication.DeskService desk;
     private final SampleApplication.GroupedBookService grouped;
     private final SampleApplication.CategoryService categories;
     private final SampleApplication.CopyService copies;
     private final QueryLifecycleExecutor executor;
 
-    SampleController(SampleApplication.BookService books, SampleApplication.AvailableBookService available,
+    SampleController(SampleApplication.BookService books, SampleApplication.AvailableBookService available, SampleApplication.DeskService desk,
                      SampleApplication.GroupedBookService grouped, SampleApplication.CategoryService categories,
                      SampleApplication.CopyService copies, QueryLifecycleExecutor executor) {
         this.books = books;
         this.available = available;
+        this.desk = desk;
         this.grouped = grouped;
         this.categories = categories;
         this.copies = copies;
@@ -70,6 +72,11 @@ class SampleController {
     @PostMapping("/available")
     PageResponse<BookDto> available(@RequestBody QueryRequest request) {
         return available.query(request);
+    }
+
+    @PostMapping("/desk")
+    PageResponse<BookDto> desk(@RequestBody QueryRequest request) {
+        return desk.query(request);
     }
 
     @PostMapping("/grouped")

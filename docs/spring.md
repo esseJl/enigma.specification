@@ -7,7 +7,7 @@ Requires Spring Boot 4.1 or later and Java 17 or later. In version 3.0.0 the sta
 
 ```xml
 <properties>
-    <enigma.version>3.1.0</enigma.version>
+    <enigma.version>3.2.0</enigma.version>
 </properties>
 
 <dependency>
@@ -35,8 +35,8 @@ Requires Spring Boot 4.1 or later and Java 17 or later. In version 3.0.0 the sta
 Gradle:
 
 ```kotlin
-implementation("ir.sinqro.enigma:enigma-spring-boot-starter:3.1.0")
-annotationProcessor("ir.sinqro.enigma:enigma-processor:3.1.0")
+implementation("ir.sinqro.enigma:enigma-spring-boot-starter:3.2.0")
+annotationProcessor("ir.sinqro.enigma:enigma-processor:3.2.0")
 ```
 
 Every module that contains `@DtoMapper` classes or entities needs the processor. A service whose DTO was
@@ -61,6 +61,8 @@ public class BookQueryService extends QueryService<Book, Long, BookDto> {
 - `query(request)`: a page of the DTO given to the constructor,
 - `queryAs(request, OtherDto.class)`: a page of another DTO or of the entity,
 - `queryPageable(request)`: the same in the shape of the `ResponseUtils` bean, a map by default.
+
+Clients can also filter and sort by [attributes that are not in the database](external-attributes.md).
 
 Queries run in a read-only transaction, or in the one that is already active.
 

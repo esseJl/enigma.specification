@@ -35,16 +35,19 @@ final class CriteriaAssembler {
     private final QueryFields fields;
     private final PathResolver paths;
     private final ComparisonBuilder comparisons;
+    private final ExternalComparisons externalComparisons;
     private final CollectionSubqueries subqueries;
     private final QuerySettings settings;
 
     CriteriaAssembler(JpaCriteriaQuery<?> query, HibernateCriteriaBuilder cb, QueryFields fields, PathResolver paths,
-                      ComparisonBuilder comparisons, CollectionSubqueries subqueries, QuerySettings settings) {
+                      ComparisonBuilder comparisons, ExternalComparisons externalComparisons,
+                      CollectionSubqueries subqueries, QuerySettings settings) {
         this.query = query;
         this.cb = cb;
         this.fields = fields;
         this.paths = paths;
         this.comparisons = comparisons;
+        this.externalComparisons = externalComparisons;
         this.subqueries = subqueries;
         this.settings = settings;
     }
@@ -91,7 +94,7 @@ final class CriteriaAssembler {
     private static Bound bind(Term term, Function<Term.Condition, Operand> resolver) {
         if (term instanceof Term.Condition condition) {
             Operand operand = resolver.apply(condition);
-            if (operand instanceof Operand.Value value && value.source() == QueryModel.Source.WINDOW) {
+            if (source(operand) == QueryModel.Source.WINDOW) {
                 throw new QueryRuleException("Field '" + condition.clientField()
                         + "' is calculated by a window function and cannot be used for filter");
             }
@@ -110,9 +113,16 @@ final class CriteriaAssembler {
         }
     }
 
+    private static QueryModel.Source source(Operand operand) {
+        if (operand instanceof Operand.External external) {
+            return source(external.key());
+        }
+        return operand instanceof Operand.Value value ? value.source() : QueryModel.Source.ROW;
+    }
+
     private static boolean dependsOnAggregate(Bound bound) {
         return bound instanceof Leaf leaf
-                ? leaf.operand() instanceof Operand.Value value && value.source() == QueryModel.Source.GROUP
+                ? source(leaf.operand()) == QueryModel.Source.GROUP
                 : ((Branch) bound).children().stream().anyMatch(CriteriaAssembler::dependsOnAggregate);
     }
 
@@ -122,6 +132,12 @@ final class CriteriaAssembler {
             return inSubquery(owner, bound);
         }
         if (bound instanceof Leaf leaf) {
+            if (leaf.operand() instanceof Operand.External external) {
+                Term.Condition condition = leaf.condition();
+                return externalComparisons.compare(condition.clientField(), external.values(),
+                        fields.expression(external.key()), external.nullable(), condition.operator(),
+                        condition.value(), cb);
+            }
             return compare(leaf, () -> fields.expression(leaf.operand()));
         }
         Branch branch = (Branch) bound;
@@ -234,6 +250,18 @@ final class CriteriaAssembler {
     }
 
     private void addSort(Map<Object, Order> orders, RequestPlan.Sorting sorting, Operand operand) {
+        if (operand instanceof Operand.External external) {
+            if (query.isDistinct()) {
+                throw new QueryRuleException("Sorting by the external attribute '" + sorting.field()
+                        + "' cannot be combined with distinct rows");
+            }
+            Expression<Integer> rank = externalComparisons.rank(external.values(), fields.expression(external.key()),
+                    sorting.direction(), cb);
+            if (rank != null) {
+                orders.putIfAbsent(List.of("external", external.values().name()), cb.asc(rank));
+            }
+            return;
+        }
         Object key;
         Expression<?> expression;
         if (operand instanceof Operand.Reached reached && reached.crossesCollection()) {

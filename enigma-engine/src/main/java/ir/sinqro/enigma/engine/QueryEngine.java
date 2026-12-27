@@ -1,6 +1,7 @@
 package ir.sinqro.enigma.engine;
 
 import ir.sinqro.enigma.exception.QueryRuleException;
+import ir.sinqro.enigma.external.ExternalAttribute;
 import ir.sinqro.enigma.grouping.HierarchyGrouping;
 import ir.sinqro.enigma.grouping.HierarchyNode;
 import ir.sinqro.enigma.metadata.CollectionProjectionPlan;
@@ -27,13 +28,13 @@ import jakarta.persistence.criteria.Selection;
 
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -55,8 +56,8 @@ import java.util.Set;
  *
  * <h2>Trust</h2>
  * Fields of a client request are resolved against the metadata of the target class; anything that is
- * not declared there is rejected. The internal request is written by the application against entity
- * paths and is not restricted.
+ * neither declared there nor an external attribute is rejected. The internal request is written by the
+ * application against entity paths and is not restricted.
  *
  * <h2>Concurrency</h2>
  * Immutable and thread-safe, provided that the entity manager is a proxy that delegates to the
@@ -69,6 +70,7 @@ public final class QueryEngine {
     private final QuerySettings settings;
     private final PathResolver paths;
     private final PredicateBuilder predicates;
+    private final ExternalComparisons externalComparisons;
     private final CollectionSubqueries subqueries;
     private final CollectionProjectionLoader collections;
     private final HierarchyGroupingSupport groupings;
@@ -90,7 +92,9 @@ public final class QueryEngine {
         Objects.requireNonNull(values, "values must not be null");
         Objects.requireNonNull(clock, "clock must not be null");
         this.paths = new PathResolver(em);
-        this.predicates = new PredicateBuilder(registry, paths, new ComparisonBuilder(values), settings);
+        this.externalComparisons = new ExternalComparisons(values);
+        this.predicates = new PredicateBuilder(registry, paths, new ComparisonBuilder(values), externalComparisons,
+                settings);
         this.subqueries = new CollectionSubqueries(paths, settings);
         this.collections = new CollectionProjectionLoader(em, paths, values, settings, clock);
         this.groupings = new HierarchyGroupingSupport(em);
@@ -117,8 +121,20 @@ public final class QueryEngine {
      */
     public <X> PageResponse<X> query(QueryRequest request, QueryRequest internal, HierarchyGrouping grouping,
                                      Class<X> target) {
+        return query(request, internal, grouping, target, List.of());
+    }
+
+    /**
+     * Runs a client request.
+     *
+     * @param external attributes that both requests may use like fields. They hide fields of the same name; of
+     *                 several attributes with the same name, the last one counts.
+     * @see #query(QueryRequest, QueryRequest, HierarchyGrouping, Class)
+     */
+    public <X> PageResponse<X> query(QueryRequest request, QueryRequest internal, HierarchyGrouping grouping,
+                                     Class<X> target, Collection<? extends ExternalAttribute<?>> external) {
         TypeMetadata<X> metadata = registry.require(target);
-        Criteria criteria = criteria(request, internal, target);
+        Criteria criteria = criteria(request, internal, target, external);
         return metadata.projection()
                 ? projection(criteria, grouping, metadata)
                 : entities(criteria, grouping, metadata);
@@ -126,8 +142,17 @@ public final class QueryEngine {
 
     /** Validates a request and prepares it for use in a criteria query built elsewhere. */
     public Criteria criteria(QueryRequest request, QueryRequest internal, Class<?> target) {
+        return criteria(request, internal, target, List.of());
+    }
+
+    /**
+     * Validates a request and prepares it for use in a criteria query built elsewhere. The values of the
+     * external attributes are read now.
+     */
+    public Criteria criteria(QueryRequest request, QueryRequest internal, Class<?> target,
+                             Collection<? extends ExternalAttribute<?>> external) {
         return new Criteria(request != null ? request : QueryRequest.of(null),
-                internal != null ? internal : QueryRequest.of(null), registry.require(target));
+                internal != null ? internal : QueryRequest.of(null), registry.require(target), external);
     }
 
     // ------------------------------------------------------------------ execution
@@ -168,6 +193,10 @@ public final class QueryEngine {
 
         cq.multiselect(selections);
         criteria.restrict(root, cq, cb);
+        if (rowsRepeat && criteria.sortsByExternalAttribute()) {
+            throw new QueryRuleException("Sorting by an external attribute cannot be combined with fields that are mapped "
+                    + "through a to-many association without @ProjectedCollection");
+        }
         cq.distinct(rowsRepeat);
         cq.orderBy(criteria.orders(root, cq, cb, joins, groupingQuery, !rowsRepeat));
 
@@ -259,23 +288,33 @@ public final class QueryEngine {
         private final PageRequest page;
         private final Map<String, SortDirection> sort;
         private final boolean crossesCollection;
+        /** Those that the requests use, by name. */
+        private final Map<String, ExternalValues> external;
 
-        private Criteria(QueryRequest request, QueryRequest internal, TypeMetadata<?> metadata) {
+        private Criteria(QueryRequest request, QueryRequest internal, TypeMetadata<?> metadata,
+                         Collection<? extends ExternalAttribute<?>> attributes) {
+            ExternalAttributes external = new ExternalAttributes();
+            external.add(attributes);
             this.metadata = metadata;
             this.clientFilter = request.filter();
             this.internalFilter = internal.filter();
             this.page = request.page();
-            this.sort = mergeSorts(request.sort(), internal.sort());
+            this.sort = mergeSorts(request.sort(), internal.sort(), external);
             Class<?> entityClass = metadata.entityType();
             boolean client = clientFilter != null
-                    && predicates.crossesCollection(clientFilter, metadata.type(), entityClass);
+                    && predicates.crossesCollection(clientFilter, metadata.type(), external, entityClass);
             boolean own = internalFilter != null
-                    && predicates.crossesCollection(internalFilter, null, entityClass);
+                    && predicates.crossesCollection(internalFilter, null, external, entityClass);
             this.crossesCollection = client || own;
+            this.external = external.used();
         }
 
         public PageRequest page() {
             return page;
+        }
+
+        private boolean sortsByExternalAttribute() {
+            return sort.keySet().stream().anyMatch(external::containsKey);
         }
 
         /** Adds the filters to {@code query}, whose root is {@code root}. */
@@ -299,10 +338,10 @@ public final class QueryEngine {
             JoinContext joins = new JoinContext(settings.maxJoins());
             Predicate client = clientFilter == null
                     ? null
-                    : predicates.build(clientFilter, metadata.type(), root, cb, joins);
+                    : predicates.build(clientFilter, metadata.type(), external, root, cb, joins);
             Predicate own = internalFilter == null
                     ? null
-                    : predicates.build(internalFilter, null, root, cb, joins);
+                    : predicates.build(internalFilter, null, external, root, cb, joins);
             if (client == null || own == null) {
                 return client == null ? own : client;
             }
@@ -318,6 +357,16 @@ public final class QueryEngine {
                                    HierarchyGroupingQuery grouping, boolean tieBreaker) {
             List<Order> orders = new ArrayList<>(grouping == null ? List.of() : grouping.orders());
             sort.forEach((path, direction) -> {
+                ExternalValues values = external.get(path);
+                if (values != null) {
+                    String keyPath = paths.keyPath(values, metadata.entityType());
+                    Expression<Integer> rank = externalComparisons.rank(values, paths.resolve(root, keyPath, joins),
+                            direction, cb);
+                    if (rank != null) {
+                        orders.add(cb.asc(rank));
+                    }
+                    return;
+                }
                 Expression<?> key;
                 if (!paths.crossesCollection(metadata.entityType(), path)) {
                     key = paths.resolve(root, path, joins);
@@ -329,25 +378,33 @@ public final class QueryEngine {
                 }
                 orders.add(direction == SortDirection.ASC ? cb.asc(key) : cb.desc(key));
             });
-            Optional<String> id = paths.idAttribute(metadata.entityType());
-            if (tieBreaker && id.isPresent() && !sort.containsKey(id.get())) {
-                orders.add(cb.asc(root.get(id.get())));
+            if (tieBreaker) {
+                for (String id : paths.idAttributes(metadata.entityType())) {
+                    if (!sort.containsKey(id)) {
+                        orders.add(cb.asc(root.get(id)));
+                    }
+                }
             }
             return orders;
         }
 
-        /** Entity path to direction; the first mention of a path wins, repeating it has no effect. */
-        private Map<String, SortDirection> mergeSorts(List<SortRequest> client, List<SortRequest> internal) {
+        /**
+         * Entity path, or name of an external attribute, to direction; the first mention wins, repeating it has
+         * no effect.
+         */
+        private Map<String, SortDirection> mergeSorts(List<SortRequest> client, List<SortRequest> internal,
+                                                      ExternalAttributes external) {
             if (client.size() > settings.maxSortFields()) {
                 throw new QueryRuleException("Too many sort fields: " + client.size()
                         + " (max allowed: " + settings.maxSortFields() + ")");
             }
             Map<String, SortDirection> merged = new LinkedHashMap<>();
             for (SortRequest s : client) {
-                merged.putIfAbsent(registry.requireAllowed(s.field(), metadata.type(), "sorting").entityPath(),
-                        s.direction());
+                merged.putIfAbsent(external.find(s.field()) != null ? s.field()
+                        : registry.requireAllowed(s.field(), metadata.type(), "sorting").entityPath(), s.direction());
             }
             for (SortRequest s : internal) {
+                external.find(s.field());
                 merged.putIfAbsent(s.field(), s.direction());
             }
             return merged;

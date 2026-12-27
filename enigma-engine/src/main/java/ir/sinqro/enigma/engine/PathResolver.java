@@ -93,6 +93,25 @@ final class PathResolver {
                 .<String>map(Attribute::getName).sorted().toList();
     }
 
+    /** Path of the key that an external attribute is looked up by. A wrong one is an error of the application. */
+    String keyPath(ExternalValues values, Class<?> entityClass) {
+        String path = values.keyPath();
+        if (path == null) {
+            return idAttribute(entityClass).orElseThrow(() -> new IllegalStateException("External attribute '"
+                    + values.name() + "' needs keyedBy(...), because " + (entityClass == null ? "the query"
+                    : entityClass.getSimpleName()) + " has no single id attribute"));
+        }
+        requireSingle(values, crossesCollection(entityClass, path));
+        return path;
+    }
+
+    static void requireSingle(ExternalValues values, boolean crossesCollection) {
+        if (crossesCollection) {
+            throw new IllegalStateException("The key '" + values.keyPath() + "' of external attribute '"
+                    + values.name() + "' leads through a to-many association");
+        }
+    }
+
     Class<?> idType(Class<?> entityClass) {
         return Types.wrap(entityManager.getMetamodel().entity(entityClass).getIdType().getJavaType());
     }
