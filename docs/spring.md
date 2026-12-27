@@ -116,9 +116,9 @@ Nothing has to be registered for Enigma. Build your application as described in 
 documentation. If your entities have lazy to-one associations and you load entities rather than DTOs, enhance
 them with `hibernate-maven-plugin`, because Hibernate cannot generate proxies in a native executable.
 [integration-tests/spring](../integration-tests/spring) is an example:
-
+# JAVA_HOME = GraalVM 25
 ```sh
-mvn -Pnative -DskipTests package -pl integration-tests/spring     # JAVA_HOME = GraalVM 25
+mvn -Pnative -DskipTests package -pl integration-tests/spring     
 integration-tests/spring/target/enigma-spring-sample &
 mvn surefire:test -pl integration-tests/spring -Dtest=NativeExecutableTest -Denigma.url=http://localhost:8080
 ```
