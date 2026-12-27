@@ -3,6 +3,18 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [3.2.0] - unreleased
+
+### Added
+- [External attributes](docs/external-attributes.md): clients can filter and sort by state that is not in the
+  database, such as which users are online. Declare them with `QueryService.externalAttributes()`, for a single query
+  with `queryAs(request, dto, attributes)`, or in a query lifecycle with `FilterContext.external(…)`.
+- `PageResponse.map` replaces the elements of a page.
+
+### Fixed
+- Pages of entities with an `@IdClass` could overlap or skip rows if rows were equal in all sort fields. They are now
+  ordered by the attributes of the id at last, like all others.
+
 ## [3.1.0] - 2026-12-27
 
 ### Added

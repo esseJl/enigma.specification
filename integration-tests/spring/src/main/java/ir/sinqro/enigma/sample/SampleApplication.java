@@ -1,5 +1,6 @@
 package ir.sinqro.enigma.sample;
 
+import ir.sinqro.enigma.contract.Desk;
 import ir.sinqro.enigma.contract.Dtos.BookDto;
 import ir.sinqro.enigma.contract.Dtos.CategoryDto;
 import ir.sinqro.enigma.contract.Dtos.CopyDto;
@@ -10,6 +11,7 @@ import ir.sinqro.enigma.contract.Library.Category;
 import ir.sinqro.enigma.contract.Library.Copy;
 import ir.sinqro.enigma.contract.Library.CopyId;
 import ir.sinqro.enigma.contract.SampleData;
+import ir.sinqro.enigma.external.ExternalAttribute;
 import ir.sinqro.enigma.grouping.HierarchyGrouping;
 import ir.sinqro.enigma.model.QueryRequest;
 import ir.sinqro.enigma.query.Filters;
@@ -24,6 +26,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
+
+import java.util.Collection;
 
 @SpringBootApplication
 @EntityScan(basePackageClasses = Library.class)
@@ -64,6 +68,18 @@ public class SampleApplication {
         @Override
         protected QueryRequest internalFilter() {
             return QueryRequest.of(Filters.eq("available", true));
+        }
+    }
+
+    @Service
+    public static class DeskService extends QueryService<Book, Long, BookDto> {
+        DeskService(BookRepository repository) {
+            super(repository, BookDto.class);
+        }
+
+        @Override
+        protected Collection<ExternalAttribute<?>> externalAttributes() {
+            return Desk.attributes();
         }
     }
 

@@ -5,6 +5,7 @@ import ir.sinqro.enigma.lifecycle.NativeProjection;
 import ir.sinqro.enigma.lifecycle.ProjectionContext;
 import ir.sinqro.enigma.model.FilterNode;
 import ir.sinqro.enigma.model.QueryRequest;
+import ir.sinqro.enigma.model.SortDirection;
 import jakarta.data.Sort;
 import jakarta.persistence.Tuple;
 import jakarta.persistence.criteria.Expression;
@@ -35,6 +36,7 @@ final class ProjectionStage extends Stage implements ProjectionContext {
 
     private final Session session;
     private final DisabledFilters disabledFilters;
+    private final ExternalAttributes external;
     private final HibernateCriteriaBuilder cb;
     private final QueryLifecycleEngine.Collaborators shared;
     private final QueryFields fields;
@@ -52,13 +54,15 @@ final class ProjectionStage extends Stage implements ProjectionContext {
     private NativeStage nativeStage;
 
     ProjectionStage(QueryRequest request, Map<String, Object> attributes, DisabledFilters disabledFilters,
-                    Session session, QueryLifecycleEngine.Collaborators shared) {
+                    ExternalAttributes external, Session session, QueryLifecycleEngine.Collaborators shared) {
         super(request, attributes);
         this.session = session;
         this.disabledFilters = disabledFilters;
+        this.external = external;
         this.cb = session.getCriteriaBuilder();
         this.shared = shared;
-        this.fields = new QueryFields(shared.paths(), shared.registry(), shared.settings().maxJoins());
+        this.fields = new QueryFields(shared.paths(), shared.registry(), external,
+                shared.settings().maxJoins());
     }
 
     // ------------------------------------------------------------------ access
@@ -104,7 +108,7 @@ final class ProjectionStage extends Stage implements ProjectionContext {
     private void use(JpaCriteriaQuery<Tuple> created) {
         query = created;
         assembler = new CriteriaAssembler(created, cb, fields, shared.paths(), shared.comparisons(),
-                shared.subqueries(), shared.settings());
+                shared.externalComparisons(), shared.subqueries(), shared.settings());
     }
 
     // ------------------------------------------------------------------ HQL and SQL
@@ -131,7 +135,7 @@ final class ProjectionStage extends Stage implements ProjectionContext {
     @Override
     public NativeProjection nativeQuery(String sql) {
         requireStart("nativeQuery");
-        nativeStage = new NativeStage(sql, parameters, session, shared.values(), this::requireOpen);
+        nativeStage = new NativeStage(sql, parameters, external, session, shared.values(), this::requireOpen);
         return nativeStage;
     }
 
@@ -295,7 +299,16 @@ final class ProjectionStage extends Stage implements ProjectionContext {
     public ProjectionContext orderBy(Sort<?>... sorts) {
         findBase();
         for (Sort<?> sort : sorts) {
-            Expression<?> expression = fields.expression(fields.trusted(sort.property()));
+            QueryFields.Operand operand = fields.trusted(sort.property());
+            if (operand instanceof QueryFields.Operand.External values) {
+                Expression<Integer> rank = shared.externalComparisons().rank(values.values(),
+                        fields.expression(values.key()), sort.isAscending() ? SortDirection.ASC : SortDirection.DESC, cb);
+                if (rank != null) {
+                    orderBy(cb.asc(rank));
+                }
+                continue;
+            }
+            Expression<?> expression = fields.expression(operand);
             if (sort.ignoreCase() && expression.getJavaType() == String.class) {
                 expression = cb.lower((Expression<String>) expression);
             }

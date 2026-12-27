@@ -31,10 +31,19 @@ final class QueryFields {
         /** An attribute that is reached from a root or join. */
         record Reached(From<?, ?> owner, String path, boolean crossesCollection) implements Operand {
         }
+
+        /**
+         * An attribute that is not in the database.
+         *
+         * @param nullable whether the key may be missing
+         */
+        record External(ExternalValues values, Operand key, boolean nullable) implements Operand {
+        }
     }
 
     private final PathResolver paths;
     private final MetadataRegistry registry;
+    private final ExternalAttributes external;
     private final int maxJoins;
 
     private final Map<String, From<?, ?>> aliases = new HashMap<>();
@@ -44,9 +53,10 @@ final class QueryFields {
     private final Map<From<?, ?>, JoinContext> joins = new IdentityHashMap<>();
     private From<?, ?> base;
 
-    QueryFields(PathResolver paths, MetadataRegistry registry, int maxJoins) {
+    QueryFields(PathResolver paths, MetadataRegistry registry, ExternalAttributes external, int maxJoins) {
         this.paths = paths;
         this.registry = registry;
+        this.external = external;
         this.maxJoins = maxJoins;
     }
 
@@ -135,6 +145,9 @@ final class QueryFields {
         if (operand instanceof Operand.Value value) {
             return value.expression();
         }
+        if (operand instanceof Operand.External values) {
+            throw new IllegalStateException("External attribute '" + values.values().name() + "' has no expression");
+        }
         Operand.Reached reached = (Operand.Reached) operand;
         return paths.resolve(reached.owner(), reached.path(), joinsOf(reached.owner()));
     }
@@ -188,8 +201,28 @@ final class QueryFields {
 
     // ------------------------------------------------------------------ fields of requests
 
+    /** {@code null} if the field is no external attribute. */
+    private Operand.External external(String field) {
+        ExternalValues values = external.find(field);
+        if (values == null) {
+            return null;
+        }
+        if (values.keyPath() == null) {
+            return new Operand.External(values,
+                    reach(requireBase(), paths.keyPath(values, requireBase().getJavaType())), false);
+        }
+        Operand.Value named = names.get(values.keyPath());
+        Operand key = named != null ? named : reach(values.keyPath());
+        PathResolver.requireSingle(values, key instanceof Operand.Reached reached && reached.crossesCollection());
+        return new Operand.External(values, key, true);
+    }
+
     /** A field chosen by the application: a name, or any path. */
     Operand trusted(String field) {
+        Operand.External values = external(field);
+        if (values != null) {
+            return values;
+        }
         Operand named = names.get(field);
         return named != null ? named : reach(field);
     }
@@ -201,6 +234,10 @@ final class QueryFields {
      * @throws QueryRuleException if the client may not use it
      */
     Operand checked(String field, RequestPlan plan, String usage) {
+        Operand.External values = external(field);
+        if (values != null) {
+            return values;
+        }
         String declared = declaredPath(field, plan.allowedTypes(), usage);
         Operand.Value named = names.get(field);
         if (named != null) {

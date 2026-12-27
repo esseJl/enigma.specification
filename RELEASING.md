@@ -13,9 +13,9 @@
 ## Every release
 
 1. Check that CI is green, including the native jobs.
-2. Check that the POMs have the version to release (`./set-version.sh 3.1.0`) and that `CHANGELOG.md` and the
+2. Check that the POMs have the version to release (`./set-version.sh 3.2.0`) and that `CHANGELOG.md` and the
    versions in `docs/spring.md` match it. Rehearse it as described below.
-3. Create a GitHub release with a tag such as `v3.1.0`. The workflow *Release* builds and tests that version,
+3. Create a GitHub release with a tag such as `v3.2.0`. The workflow *Release* builds and tests that version,
    signs it and uploads two deployments: the Spring modules and the Quarkus extension.
 4. Look at both deployments in the [portal](https://central.sonatype.com/publishing/deployments) and publish
    them, the Spring modules first. A published version can never be changed or removed.

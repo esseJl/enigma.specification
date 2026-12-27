@@ -22,7 +22,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * The native variant of stage 2. Only names declared by the application get into the statement, and
@@ -43,19 +45,22 @@ final class NativeStage implements NativeProjection {
 
     private final Map<String, Class<?>> columns = new LinkedHashMap<>();
     private final Map<String, Object> parameters;
-    private final Map<String, String> orders = new LinkedHashMap<>();
+    /** Terms of the order by name; each adds its parameters to the given map and is {@code null} if not needed. */
+    private final Map<String, Function<Map<String, Object>, String>> orders = new LinkedHashMap<>();
+    private final ExternalAttributes external;
     private final List<String> key = new ArrayList<>();
     private final List<Class<?>> entities = new ArrayList<>();
     private int generated;
 
     /** @param parameters shared with the context that this stage belongs to */
-    NativeStage(String sql, Map<String, Object> parameters, Session session, ValueConverter values,
-                Runnable requireOpen) {
+    NativeStage(String sql, Map<String, Object> parameters, ExternalAttributes external, Session session,
+                ValueConverter values, Runnable requireOpen) {
         if (sql == null || sql.isBlank()) {
             throw new IllegalArgumentException("sql must not be blank");
         }
         this.sql = sql;
         this.parameters = parameters;
+        this.external = external;
         this.session = session;
         this.values = values;
         this.requireOpen = requireOpen;
@@ -94,10 +99,16 @@ final class NativeStage implements NativeProjection {
     public NativeProjection orderBy(Sort<?>... sorts) {
         requireOpen.run();
         for (Sort<?> sort : sorts) {
+            ExternalValues attribute = external.find(sort.property());
+            if (attribute != null) {
+                orders.putIfAbsent(sort.property(), bound -> rank(attribute,
+                        sort.isAscending() ? SortDirection.ASC : SortDirection.DESC, bound));
+                continue;
+            }
             String column = reference(requireColumn(sort.property()));
             boolean lower = sort.ignoreCase() && columns.get(sort.property()) == String.class;
-            orders.putIfAbsent(sort.property(), (lower ? "lower(" + column + ")" : column)
-                    + (sort.isAscending() ? " asc" : " desc"));
+            String term = (lower ? "lower(" + column + ")" : column) + (sort.isAscending() ? " asc" : " desc");
+            orders.putIfAbsent(sort.property(), bound -> term);
         }
         return this;
     }
@@ -147,14 +158,15 @@ final class NativeStage implements NativeProjection {
             selected.add(reference(column) + " as " + label(selected.size()));
             names.put(column, names.size());
         }
+        Map<String, Object> pageBound = new HashMap<>(bound); // the total has no order and so not its parameters
         NativeQuery<Tuple> page = session.createNativeQuery(
-                "select " + String.join(", ", selected) + body + " order by " + String.join(", ", order(plan)),
+                "select " + String.join(", ", selected) + body + " order by " + String.join(", ", order(plan, pageBound)),
                 Tuple.class);
         int index = 0;
         for (Class<?> type : columns.values()) {
             page.addScalar(label(index++), type);
         }
-        bind(page, bound);
+        bind(page, pageBound);
 
         return new PreparedQuery(page, Map.copyOf(names), List.copyOf(customizers), () -> {
             NativeQuery<Long> count = session.createNativeQuery("select count(*) as " + label(0) + body, Long.class);
@@ -179,13 +191,26 @@ final class NativeStage implements NativeProjection {
         entities.forEach(query::addSynchronizedEntityClass);
     }
 
-    private Collection<String> order(RequestPlan plan) {
+    private Collection<String> order(RequestPlan plan, Map<String, Object> bound) {
         Map<String, String> all = new LinkedHashMap<>();
         for (RequestPlan.Sorting sorting : plan.sorts()) {
+            ExternalValues attribute = external.find(sorting.field());
+            if (attribute != null) {
+                String rank = rank(attribute, sorting.direction(), bound);
+                if (rank != null) {
+                    all.putIfAbsent(sorting.field(), rank);
+                }
+                continue;
+            }
             String column = requireClientColumn(sorting.field(), "sorting");
             all.putIfAbsent(column, reference(column) + (sorting.direction() == SortDirection.ASC ? " asc" : " desc"));
         }
-        orders.forEach(all::putIfAbsent);
+        orders.forEach((name, term) -> {
+            String order = all.containsKey(name) ? null : term.apply(bound);
+            if (order != null) {
+                all.put(name, order);
+            }
+        });
         if (key.isEmpty()) {
             columns.forEach((column, type) -> {
                 if (Comparable.class.isAssignableFrom(type)) {
@@ -206,10 +231,55 @@ final class NativeStage implements NativeProjection {
         return field;
     }
 
+    // ------------------------------------------------------------------ external attributes
+
+    private String keyColumn(ExternalValues attribute) {
+        if (attribute.keyPath() == null || !columns.containsKey(attribute.keyPath())) {
+            throw new IllegalStateException("External attribute '" + attribute.name()
+                    + "' needs keyedBy(...) with a declared column, because the query is native");
+        }
+        return attribute.keyPath();
+    }
+
+    private String condition(ExternalValues attribute, Term.Condition condition, Map<String, Object> bound) {
+        ExternalValues.Match match = attribute.match(condition.clientField(), condition.operator(), condition.value(),
+                values);
+        String column = keyColumn(attribute);
+        if (match.keys().isEmpty()) {
+            return match.except() ? "1 = 1" : "1 = 0";
+        }
+        String listed = in(attribute, column, match.keys(), bound);
+        return match.except() ? "(" + reference(column) + " is null or not (" + listed + "))"
+                : "(" + reference(column) + " is not null and " + listed + ")";
+    }
+
+    private String rank(ExternalValues attribute, SortDirection direction, Map<String, Object> bound) {
+        ExternalValues.Ranking ranking = attribute.ranking(direction);
+        String column = keyColumn(attribute);
+        if (ranking.isTrivial()) {
+            return null;
+        }
+        StringBuilder rank = new StringBuilder("case");
+        ranking.keys().forEach((position, keys) -> rank.append(" when ").append(in(attribute, column, keys, bound))
+                .append(" then ").append(position));
+        return rank.append(" else ").append(ranking.others()).append(" end asc").toString();
+    }
+
+    private String in(ExternalValues attribute, String column, List<Object> keys, Map<String, Object> bound) {
+        List<Object> converted = attribute.convert(keys, columns.get(column), values);
+        return reference(column) + " in (" + (attribute.inline(converted.get(0))
+                ? converted.stream().map(Object::toString).collect(Collectors.joining(", "))
+                : placeholder(converted, bound)) + ")";
+    }
+
     // ------------------------------------------------------------------ conditions
 
     private String condition(Term term, Map<String, Object> bound) {
         if (term instanceof Term.Condition condition) {
+            ExternalValues attribute = external.find(condition.field());
+            if (attribute != null) {
+                return condition(attribute, condition, bound);
+            }
             String column = requireClientColumn(condition.field(), "filter");
             try {
                 return comparison(reference(column), columns.get(column), condition.operator(), condition.value(),

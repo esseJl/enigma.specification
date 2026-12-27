@@ -1,6 +1,7 @@
 package ir.sinqro.enigma.sample;
 
 import io.quarkus.runtime.StartupEvent;
+import ir.sinqro.enigma.contract.Desk;
 import ir.sinqro.enigma.contract.Dtos.BookDto;
 import ir.sinqro.enigma.contract.Dtos.CategoryDto;
 import ir.sinqro.enigma.contract.Dtos.CopyDto;
@@ -10,6 +11,7 @@ import ir.sinqro.enigma.contract.Library.Category;
 import ir.sinqro.enigma.contract.Library.Copy;
 import ir.sinqro.enigma.contract.Library.CopyId;
 import ir.sinqro.enigma.contract.SampleData;
+import ir.sinqro.enigma.external.ExternalAttribute;
 import ir.sinqro.enigma.grouping.HierarchyGrouping;
 import ir.sinqro.enigma.model.QueryRequest;
 import ir.sinqro.enigma.quarkus.QueryService;
@@ -18,6 +20,8 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 import jakarta.persistence.EntityManager;
 import jakarta.transaction.Transactional;
+
+import java.util.Collection;
 
 final class Services {
 
@@ -48,6 +52,18 @@ final class Services {
         @Override
         protected QueryRequest internalFilter() {
             return QueryRequest.of(Filters.eq("available", true));
+        }
+    }
+
+    @ApplicationScoped
+    static class DeskService extends QueryService<Book, Long, BookDto> {
+        DeskService() {
+            super(BookDto.class);
+        }
+
+        @Override
+        protected Collection<ExternalAttribute<?>> externalAttributes() {
+            return Desk.attributes();
         }
     }
 

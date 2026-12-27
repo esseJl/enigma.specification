@@ -67,7 +67,7 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: maven
-      - run: mvn -B -ntp verify -pl enigma-spring-boot-starter -am -Dtest='QuerySemanticsIT,*LifecycleTest' -Dsurefire.failIfNoSpecifiedTests=false
+      - run: mvn -B -ntp verify -pl enigma-spring-boot-starter -am -Dtest='QuerySemanticsIT,ExternalAttributeIT,*LifecycleTest' -Dsurefire.failIfNoSpecifiedTests=false
 
   native-spring:
     name: Native executable, Spring

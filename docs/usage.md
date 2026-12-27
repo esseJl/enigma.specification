@@ -47,6 +47,9 @@ In a record, an ignored component receives `null`, or the default value of a pri
 is repeated in the error a client gets when it tries to filter or sort by the field. `@IgnoreMapping`
 cannot be combined with `@Mapper`, `@ProjectedCollection` or `@HierarchyPath`.
 
+If the application knows the values, for example which users are online, clients can still filter and sort by them:
+see [Attributes that are not in the database](external-attributes.md).
+
 ### Collections
 
 ```java

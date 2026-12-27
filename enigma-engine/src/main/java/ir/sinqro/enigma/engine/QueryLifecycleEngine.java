@@ -30,7 +30,8 @@ public final class QueryLifecycleEngine {
 
     /** What executions share. All of it is thread-safe. */
     record Collaborators(MetadataRegistry registry, PathResolver paths, ValueConverter values,
-                         ComparisonBuilder comparisons, CollectionSubqueries subqueries, QuerySettings settings) {
+                         ComparisonBuilder comparisons, ExternalComparisons externalComparisons,
+                         CollectionSubqueries subqueries, QuerySettings settings) {
     }
 
     private final EntityManager em;
@@ -44,7 +45,7 @@ public final class QueryLifecycleEngine {
         Objects.requireNonNull(settings, "settings must not be null");
         PathResolver paths = new PathResolver(em);
         this.shared = new Collaborators(registry, paths, values, new ComparisonBuilder(values),
-                new CollectionSubqueries(paths, settings), settings);
+                new ExternalComparisons(values), new CollectionSubqueries(paths, settings), settings);
     }
 
     /**
@@ -63,7 +64,8 @@ public final class QueryLifecycleEngine {
         DisabledFilters disabled = new DisabledFilterMap(plan.disabled(), shared.values());
 
         Session session = em.unwrap(Session.class);
-        ProjectionStage projection = new ProjectionStage(received, attributes, disabled, session, shared);
+        ProjectionStage projection = new ProjectionStage(received, attributes, disabled, plan.external(), session,
+                shared);
         lifecycle.project(projection);
         PreparedQuery query = projection.finish(plan);
 

@@ -1,6 +1,7 @@
 package ir.sinqro.enigma.engine;
 
 import ir.sinqro.enigma.exception.QueryRuleException;
+import ir.sinqro.enigma.external.ExternalAttribute;
 import ir.sinqro.enigma.lifecycle.DisabledFilter;
 import ir.sinqro.enigma.lifecycle.FilterCondition;
 import ir.sinqro.enigma.lifecycle.FilterContext;
@@ -31,6 +32,7 @@ final class FilterStage extends Stage implements FilterContext {
     private final Set<String> allowed = new HashSet<>();
     private final Set<String> sortTargets = new HashSet<>();
     private final List<Class<?>> allowedTypes = new ArrayList<>();
+    private final ExternalAttributes external = new ExternalAttributes();
     private List<SortRequest> sort;
     private PageRequest page;
     private int nodes;
@@ -202,6 +204,13 @@ final class FilterStage extends Stage implements FilterContext {
     }
 
     @Override
+    public FilterContext external(ExternalAttribute<?>... attributes) {
+        requireOpen();
+        external.add(List.of(attributes));
+        return this;
+    }
+
+    @Override
     public FilterContext add(FilterNode restriction) {
         requireOpen();
         restrictions.add(Term.trusted(Objects.requireNonNull(restriction, "restriction must not be null")));
@@ -261,7 +270,8 @@ final class FilterStage extends Stage implements FilterContext {
         }
         List<RequestPlan.Sorting> sorts = sort.stream()
                 .map(s -> new RequestPlan.Sorting(s.field(), sortTargets.contains(s.field()), s.direction())).toList();
-        return new RequestPlan(Term.of(LogicalOperator.AND, terms), sorts, page, allowed, allowedTypes, disabled);
+        return new RequestPlan(Term.of(LogicalOperator.AND, terms), sorts, page, allowed, allowedTypes, disabled,
+                external);
     }
 
     private static Term enabled(Node node) {

@@ -1,5 +1,6 @@
 package ir.sinqro.enigma.lifecycle;
 
+import ir.sinqro.enigma.external.ExternalAttribute;
 import ir.sinqro.enigma.model.FilterNode;
 import ir.sinqro.enigma.model.PageRequest;
 import ir.sinqro.enigma.model.SortRequest;
@@ -17,6 +18,7 @@ import java.util.List;
  *   <li>was mapped by {@link #rename} or {@link FilterCondition#rename},</li>
  *   <li>is selected by the query: by name, or as a path from the first root through to-one
  *       associations,</li>
+ *   <li>is the name of an {@link #external external attribute},</li>
  *   <li>is listed in {@link #allow}, or belongs to a class given to {@link #allowFieldsOf}.</li>
  * </ul>
  * Any other field is rejected with a {@code QueryRuleException}. Disabled filters are not checked.
@@ -55,6 +57,16 @@ public interface FilterContext extends ExecutionContext {
      * fields are rejected.
      */
     FilterContext allowFieldsOf(Class<?> dtoOrEntity);
+
+    /**
+     * Declares attributes that are not in the database. The client can filter and sort by their names, and so
+     * can {@link #add}, {@link #rename} and the next stage. They hide fields of the same name; of several
+     * attributes with the same name, the last one counts.
+     * <p>
+     * Without {@code keyedBy}, the key is the id of the first root. With native SQL, {@code keyedBy} has to name a
+     * declared column. If the query groups its rows, sorting requires a key that is grouped.
+     */
+    FilterContext external(ExternalAttribute<?>... attributes);
 
     /**
      * Adds a restriction of the application, combined with {@code AND}. Its fields are names or paths

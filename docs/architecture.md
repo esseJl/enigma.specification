@@ -52,9 +52,11 @@ files it can read. Entities of a dependency are analysed from their class files.
 3. `PathResolver` creates each join once and reuses it for selection, filter and sort.
 4. If a filter needs a to-many join, entities are selected by id in a subquery, so rows are neither
    duplicated nor merged.
-5. The page is read as tuples and mapped by the generated code. The total is counted only if it does not
+5. Conditions and orders on external attributes are evaluated on a copy of their values, made once per request. The
+   query only compares keys.
+6. The page is read as tuples and mapped by the generated code. The total is counted only if it does not
    follow from the page.
-6. Collections are loaded in batches and attached.
+7. Collections are loaded in batches and attached.
 
 Everything created for a request is confined to its thread. Everything shared is immutable.
 
