@@ -43,17 +43,19 @@ public record BookDto(
 
 ```java
 @Service
-public class BookQueryService extends QueryService<Book, Long, BookDto> {
-    public BookQueryService(BookRepository repository) {   // extends GenericRepository<Book, Long>
+public class BookService extends QueryService<Book, Long, BookDto> {
+    public BookService(BookRepository repository) {   // extends GenericRepository<Book, Long>
         super(repository, BookDto.class);
     }
 }
 ```
 
 ```java
-@PostMapping("/books/search")
-PageResponse<BookDto> search(@RequestBody QueryRequest request) {
-    return books.query(request);
+@Autowired
+private BookService bookService;
+@PostMapping("/list")
+public PageResponse<BookDto> list(@RequestBody QueryRequest request) {
+    return bookService.query(request);
 }
 ```
 
